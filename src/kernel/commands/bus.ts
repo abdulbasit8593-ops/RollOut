@@ -5,6 +5,8 @@
  *     → lookup (unknown → UNKNOWN_COMMAND naming the 3 closest names)
  *     → availableWhen guard (probes are INJECTED: the kernel never reads a store)
  *     → zod parse (BAD_PARAMS with the flattened issues)
+ *     → risk:"spend" ⇒ the spend gate (../spend/gate.ts): price → hold an approved amount, the paid parent's cover or a
+ *       person's yes at the click; NEEDS_APPROVAL otherwise — settled when the handler finishes, released when it fails
  *     → undo:"boundary" ⇒ hooks.snapshot()
  *     → handler(params, ctx)  — active-command flag set for its synchronous window
  *     → optional result parse (BAD_RESULT)
@@ -28,6 +30,8 @@ import { KernelError, toKernelError } from "../protocol/errors";
 import type { EventCtx, EventName } from "../protocol/events";
 import { ID_PREFIXES, newId } from "../protocol/ids";
 import { createActionLog, summarizeParams, type ActionLog } from "./actionLog";
+import { passSpendGate, spendCoverOf, withSpendCover, type ConfirmSpend, type SpendTicket } from "../spend/gate";
+import { createSpendBook, type SpendBook } from "../spend/spendBook";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -39,6 +43,8 @@ export interface BusHooks {
   log(level: LogLevel, tag: string, text: string, detail?: string, ctx?: EventCtx): void;
   /** canvasId / projectId stamps for events and log entries */
   context(): EventCtx;
+  /** the spend gate asks a person (source ui / keyboard) to approve a paid command's sum; absent = nobody can be asked */
+  confirmSpend?: ConfirmSpend;
 }
 
 /** What a handler receives besides its parsed params. */
@@ -86,6 +92,8 @@ export interface CommandBus {
   getActiveCommand(): ActiveCommand | null;
   setHooks(partial: Partial<BusHooks>): void;
   readonly actionLog: ActionLog;
+  /** the amounts a person approved this session — the spend gate draws on it (core change 3) */
+  readonly spend: SpendBook;
 }
 
 const DEFAULT_HOOKS: BusHooks = {
@@ -132,10 +140,11 @@ function compactCtx(ctx: EventCtx): EventCtx {
 /** The command whose handler is running RIGHT NOW (synchronous window), whichever bus it came from — JS is single-threaded, so one slot is exact. */
 let globalActive: ActiveCommand | null = null;
 
-export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
+export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: SpendBook } = {}): CommandBus {
   const hooks: BusHooks = { ...DEFAULT_HOOKS, ...initial };
   const registry = new Map<string, { spec: CommandSpec<unknown, unknown>; handler: CommandHandler<unknown, unknown> }>();
   const actionLog = createActionLog();
+  const spend = opts.spend ?? createSpendBook();
   let active: ActiveCommand | null = null;
 
   const isAvailable = (spec: CommandSpec<unknown, unknown>): boolean => {
@@ -147,6 +156,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
 
   const bus: CommandBus = {
     actionLog,
+    spend,
     setHooks(partial) {
       Object.assign(hooks, partial);
     },
@@ -234,11 +244,33 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         return fail(new KernelError("BAD_PARAMS", `Bad parameters for "${name}".`, z.prettifyError(parsed.error)));
       }
 
+      // the spend gate (core change 3): a command labelled risk "spend" runs only inside an amount a person approved —
+      // priced first, then held from an approval, covered by its paid parent, or approved by a person at the click
+      let spendTicket: SpendTicket | null = null;
+      if (spec.risk === "spend") {
+        try {
+          spendTicket = await passSpendGate({
+            name,
+            spec,
+            params: parsed.data,
+            source,
+            ctx,
+            book: spend,
+            parent: spendCoverOf(opts),
+            confirm: hooks.confirmSpend,
+            changed: (projectId) => safeEmit("spend.changed", { projectId }),
+          });
+        } catch (err) {
+          return fail(toKernelError(err));
+        }
+      }
+
       safeEmit("command.dispatched", { id, name, source, pluginId: opts.pluginId, undo: spec.undo });
       if (spec.undo === "boundary") {
         try {
           hooks.snapshot();
         } catch (err) {
+          spendTicket?.release();
           return fail(toKernelError(err));
         }
       }
@@ -248,7 +280,7 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         source,
         pluginId: opts.pluginId,
         ctx,
-        dispatch: (childName, childParams) => bus.dispatch(childName, childParams, { source, pluginId: opts.pluginId, ctx: evCtx }),
+        dispatch: (childName, childParams) => bus.dispatch(childName, childParams, withSpendCover({ source, pluginId: opts.pluginId, ctx: evCtx }, spendTicket)),
         emit: (evName, payload) => safeEmit(evName, payload),
         log: (level, text, detail) => hooks.log(level, name, text, detail, evCtx),
       };
@@ -269,8 +301,10 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
         }
         value = await pending;
       } catch (err) {
+        spendTicket?.release(); // a failed paid command frees what it held (NFR-SAFE-02)
         return fail(toKernelError(err));
       }
+      spendTicket?.settle(); // the handler finished: what it held is used
       if (spec.result) {
         const r = spec.result.safeParse(value);
         if (!r.success) {

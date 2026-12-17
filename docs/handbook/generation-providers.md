@@ -55,17 +55,19 @@ The registry (`src/plugins/gen-kit/registry.ts`) holds providers by id together 
 | --- | --- |
 | `flow.uploadMedia {nodeId}` | put a ready image card into the open Flow project; the card gets its `provider` ref |
 | `flow.downloadOptions {nodeId}` | the qualities the provider offers for this card (some priced) |
-| `flow.downloadMedia {nodeId, quality, allowPaid?}` | fetch the card at a quality; the bytes land as a NEW asset card right of the source (`placeAssetBeside` in `src/canvas/placeBeside.ts`) carrying the same provider ref |
-| `flow.pickDownload {nodeId}` | the quality menu — a priced choice asks first |
+| `flow.downloadMedia {nodeId, quality, allowPaid?}` | fetch the card at a quality; the bytes land as a NEW asset card right of the source (`placeAssetBeside` in `src/canvas/placeBeside.ts`) carrying the same provider ref. A `risk: "spend"` command: an upscale with `allowPaid` has an unknown price (a person's "Approve spending", never an agent); everything else quotes 0 |
+| `flow.pickDownload {nodeId}` | the quality menu — a row click dispatches `flow.downloadMedia` as the person, so a priced choice meets the spend gate's popup |
 
 ## The catalog (`models.json`)
 
-Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, capabilities, ui? }`. It is zod-validated at plugin load (`parseModelCatalog`) — a bad entry is a **terminal error naming the field**, never a crash. Two rules with teeth:
+Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, capabilities, ui?, price? }`. It is zod-validated at plugin load (`parseModelCatalog`) — a bad entry is a **terminal error naming the field**, never a crash. Two rules with teeth:
 
 - `id` is the **app model id** and is stable by contract: it enters the duplicate-request fingerprint (the `runKey`), so renaming one silently orphans stored duplicate hints. `wireId` is what goes on the wire; `testModeWireId` is the cheap stand-in while the provider's test mode is on. Neither ever leaves the provider.
 - `capabilities` (aspects, durations, frame slots, reference rules, `maxBatch`) drive everything: the generator node type's ports (the kit factory), the video-reference legality rule, the duration menus, and `nodes.describe` — the factory stamps a `models` block (app id, label, tier, capabilities; never wire ids) onto each generator manifest, so agents learn what `data.model` / `data.videoModel` may legally be. Core never spells a model id: `src/plugins/gen-kit/catalog.ts` answers every model question from the ACTIVE provider's catalog, and an unknown id falls back to the kind's default entry, then to the CHEAPEST tier — never to whatever sits first in the file.
 
 The optional `ui` block (`iconLetter`, `credits`, `badge`, `tags`, `description`) is presentation for the picker and the generator card's model chip (whose one-letter tile is `iconLetter`) — data, never wire.
+
+The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asOf? }`) is what a request costs — catalog metadata, never wire. `quoteFor(providerId, modelId, { count, seconds? })` (`catalog.ts`) turns it into the quote the bus's spend gate shows a person before `gen.run` spends (`count × (perItem + perSecond × seconds)`); a model without a price has an unknown price, so only a person can run it (an agent gets `NEEDS_APPROVAL`). Write the price from the provider's own price list with `asOf`, and leave it out when you do not know it — never guess.
 
 ## Node types from the factory
 
@@ -100,6 +102,7 @@ What you inherit without writing it: the queue and its priorities, runs + cancel
 | A bad catalog entry is a terminal error naming the field | a provider author fixes it in one read; a half-loaded catalog would hide a premium model behind a typo | crashing; skipping the entry |
 | `modelEntry`'s last resort is the CHEAPEST tier; a declared default missing from the catalog is terminal at registration | a silent fallback that picks whatever sits first is a money bug | first-entry fallback; a runtime warning nobody reads before spending |
 | The `ui` block lives in `models.json` | the picker is catalog-driven; presentation is data, never wire | a parallel picker-info table (two sources of truth) |
+| A model's price is an optional `price` block in `models.json`; absent = unknown (person-only) | the spend gate needs a sum before the yes and the catalog is where model facts live; unknown is the safe default | reading the picker's `ui.credits` (presentation, unchecked); a price table in core (I15) |
 | The model picker's tiles show the provider through the catalog's `iconLetter`, never a provider word in core (a generator's header carries no model chip; its model is the settings bar's pill) | I15: core draws a letter the catalog gives it; the picker is the same component for every provider | a provider logo in the shell; a chip per provider |
 | The video-reference predicate is NAMESPACED per provider and registered / unregistered by the factory | two providers must never clobber each other's connection rule; a predicate must die with its plugin | one global predicate (last writer wins silently) |
 | ONE Run click = ONE provider job whatever the quantity (`count` → the wire quantity); the queue counts jobs | the provider's ×N is one generation returning one row — N requests spent N queue slots and could not honour idempotency | N jobs merged afterwards; a kit-level coalescer over single requests |

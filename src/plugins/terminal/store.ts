@@ -212,6 +212,7 @@ export const SOFT_CODES: ReadonlySet<string> = new Set([
   "NOT_AVAILABLE", "BAD_PARAMS", "UNKNOWN_COMMAND", "NOT_FOUND", "REJECTED", "SINGLE_CANVAS", "EMPTY_CLIPBOARD",
   "CATEGORY_DISABLED", "NOT_A_GENERATOR", "EMPTY_DOC", "WRONG_PROJECT", "UNSUPPORTED_ITEM", "UNSUPPORTED_NODE",
   "NOT_READY", "NO_CANVAS_VIEW", "NO_SELECTION", "PROJECT_OPEN", "BUSY",
+  "NEEDS_APPROVAL", // the spend gate: a paid command waits for a person's approved amount — nothing broke
 ]);
 
 // Phase 3: the Terminal is a CONSUMER of the bus, not its private printer.

@@ -27,6 +27,7 @@ import { registerNavCommands } from "./defs/nav";
 import { registerDocsCommands } from "./defs/docs";
 import { registerHistoryCommands } from "./defs/history";
 import { registerDebugCommands } from "./defs/debug";
+import { registerSpendCommands } from "./defs/spend";
 
 const done = new WeakSet<CommandBus>();
 
@@ -57,4 +58,5 @@ export function registerCoreCommands(bus: CommandBus = commandBus): void {
   registerDocsCommands(bus); // FP2-2
   registerHistoryCommands(bus); // FP2-4
   registerDebugCommands(bus); // 2026-09-18: the HUD
+  registerSpendCommands(bus); // the harness's spend gate: a person's approvals (spend.approve / list / revoke)
 }

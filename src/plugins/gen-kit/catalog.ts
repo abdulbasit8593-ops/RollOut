@@ -2,13 +2,14 @@
  * The kit-side model/aspect catalog surface (FP1-1, task 7 — the I15 sweep).
  * What used to be `src/gen/models.ts` split in two: the provider-agnostic
  * tables live HERE, and every model-specific question (labels, credits,
- * durations, reference rules) is answered from the ACTIVE provider's
- * models.json — core never spells a model id again.
+ * durations, reference rules, the price a request costs — `quoteFor`) is
+ * answered from the provider's models.json — core never spells a model id again.
  */
 import type { Aspect, Batch, VideoMode } from "../../types";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
+import type { PriceQuote } from "../../kernel/protocol/commands";
 import type { ModelEntry } from "./provider";
-import { listGenerationProviders } from "./registry";
+import { getGenerationProvider, listGenerationProviders } from "./registry";
 import { generatorTypeId } from "./nodeTypes";
 
 /* ------------------------- agnostic layout tables ------------------------- */
@@ -81,6 +82,26 @@ export function durationsOf(videoModelId: string | undefined): number[] {
 export function clampDuration(videoModelId: string | undefined, durationSec: number): number {
   const list = durationsOf(videoModelId);
   return list.includes(durationSec) ? durationSec : list[list.length - 1];
+}
+
+/* ------------------------------ the price ------------------------------ */
+
+/**
+ * What a request to a provider's model costs, from its catalog entry's `price` (the spend gate's quote for gen.run and
+ * the plan's generate): `count` pictures or clips, each `seconds` long for a per-second price. The amount is null — not
+ * known, so only a person can run it — when the provider or the model is unknown, the entry has no price, or a
+ * per-second price is asked without the seconds. The model is matched by its exact APP id (an unknown id goes on the
+ * wire as it is, so it is never priced as another model).
+ */
+export function quoteFor(providerId: string, modelId: string, o: { count: number; seconds?: number }): PriceQuote {
+  const entry = getGenerationProvider(providerId)?.models.find((m) => m.id === modelId);
+  const count = Math.max(0, o.count);
+  const each = o.seconds !== undefined ? `, ${o.seconds} s${count === 1 ? "" : " each"}` : "";
+  const items = entry ? `${count} ${entry.label} ${entry.kind}${count === 1 ? "" : "s"}${each}` : `${count} request${count === 1 ? "" : "s"} for model "${modelId}"${each}`;
+  const p = entry?.price;
+  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return { amount: null, unit: "credits", items };
+  if (p.perSecond !== undefined && o.seconds === undefined) return { amount: null, unit: "credits", items };
+  return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: "credits", items };
 }
 
 /** Can this generator accept VIDEO files as references right now? (catalog + mode) */

@@ -62,6 +62,16 @@ export const ModelEntrySchema = z
       })
       .optional()
       .describe("picker presentation (never wire data)"),
+    price: z
+      .strictObject({
+        unit: z.literal("credits").describe("what the price is counted in"),
+        perItem: z.number().nonnegative().optional().describe("credits for each picture or clip a request makes"),
+        perSecond: z.number().nonnegative().optional().describe("credits for each second of each clip"),
+        note: z.string().optional().describe("the price in the provider's own words"),
+        asOf: z.string().optional().describe('when the price was last checked, e.g. "2026-12"'),
+      })
+      .optional()
+      .describe("what a request costs — the spend gate's quote (quoteFor); absent = not known, so only a person can run it (catalog metadata, never wire data)"),
   })
   .describe("one catalog entry");
 export type ModelEntry = z.infer<typeof ModelEntrySchema>;

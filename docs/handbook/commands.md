@@ -1,6 +1,6 @@
 ---
 name: bcv-handbook-commands
-description: How B-Roll Canvas commands are declared, named, invoked, answered and described to agents (CommandSpec, CommandInvocation, CommandResult, CommandDescriptor), the bus pipeline, the registration rules, the error codes and the direct writes that stay outside the bus by design; use when registering or dispatching a command or when an agent needs to call the app.
+description: How B-Roll Canvas commands are declared, named, invoked, answered and described to agents (CommandSpec, CommandInvocation, CommandResult, CommandDescriptor), the bus pipeline, the spend gate for paid commands (risk, price, approvals), the registration rules, the error codes and the direct writes that stay outside the bus by design; use when registering or dispatching a command, when a command costs credits, or when an agent needs to call the app.
 ---
 
 # Commands — the only door in
@@ -27,6 +27,8 @@ The bus is DOM-free and store-free: it runs unchanged in Node (vitest) and in th
 | `undo` | `none` = never snapshots (queries, status patches) · `internal` = the handler snapshots itself (every core doorway that snapshots) · `boundary` = the bus takes one undo snapshot before the handler — only for a handler that does NOT snapshot itself. One user action = one snapshot. |
 | `availableWhen` | `always` · `canvasOpen` · `projectOpen` — answered by injected probes, so the kernel never reads a store |
 | `agentVisible` | whether `commands.list` and the gateway expose it |
+| `risk` | optional label of what the command may do to the world (`COMMAND_RISKS`): `read` (only looks), `change` (changes the app's own state), `spend` (may cost credits at a provider), `outward` (sends something out of the app for free). Only `spend` is enforced today: the bus's **spend gate** (below) runs it only inside an amount a person approved. The descriptor carries it, so `commands.list` tells an agent which commands spend. |
+| `price` | a `spend` command's price for these params, `price(params, { projectId?, canvasId?, source })` → `PriceQuote { amount: number \| null, unit: "credits", items, simulated?, planId? }`, asked BEFORE the handler runs. `amount: null` (or no `price`, or a null quote) = the price is not known: only a person can run it. A throw fails the command and the handler never runs. |
 
 ## Invocation and result (the wire shapes)
 
@@ -49,6 +51,8 @@ dispatch(name, params, { source })            ← ui | keyboard | agent | plugin
    │ lookup            unknown → UNKNOWN_COMMAND ("Did you mean: canvas.undo, canvas.redo, …?" — the three closest names)
    │ availableWhen     canvasOpen / projectOpen answered by INJECTED probes (the kernel never reads a store)
    │ zod parse         BAD_PARAMS with the pretty-printed issues (z.prettifyError) in `detail`
+   │ risk:"spend"      the spend gate: price → hold an approved amount / the paid parent's cover / a person's yes;
+   │                   NEEDS_APPROVAL or REJECTED otherwise (the handler never runs)
    │ undo:"boundary"   → hooks.snapshot()
    │ handler(params, ctx)   ctx = { commandId, source, pluginId?, ctx: EventCtx, dispatch, emit, log }
    │ result schema     BAD_RESULT when a declared result does not parse
@@ -79,6 +83,18 @@ Rules: resolve ids first and throw `KernelError("NOT_FOUND", …)` for unknown o
 
 **Dispatching from a handler.** `ctx.dispatch(childName, params)` runs a child command with `ctx.commandId` = the parent id (correlation). `ctx.emit(name, payload)` stamps this command's ids on the event and goes through the real hub; `ctx.log(level, text, detail?)` writes a correlated Terminal line under the command's name as its tag.
 
+## The spend gate (paid commands)
+
+A **paid command** is one labelled `risk: "spend"` — today `gen.run`, `gen.rerun` and the provider's `flow.downloadMedia`. It costs *credits* (the provider's money). The rule (FR-PAY-03): **no paid request goes out without an amount a person approved, shown as a sum before the yes.** The bus enforces it in one step, after the params parse and before the handler (`src/kernel/spend/gate.ts`; the amounts live in the **spend book**, `src/kernel/spend/spendBook.ts`, one per bus — `bus.spend`, also `kernel.spend`):
+
+1. **Price.** The bus asks the spec's `price(params, ctx)` for a **quote** (`PriceQuote`): an `amount` of credits, or `null` when the price is not known, and `items` — what is bought, in words.
+2. **Free.** An amount of 0 runs as usual (the placeholder engine, a free image model, a download with no paid upscale).
+3. **Covered by its parent.** A paid command dispatched by a paid command's own handler (`gen.rerun` dispatching `gen.run`) draws on its parent's approval — never asked or held twice.
+4. **Held from an approval.** A number is **held** (reserved) from the approvals in scope: the plan's own first (`quote.planId`), then the project-wide ones. Held → the handler runs; when it finishes the hold is **settled** (used), when it fails it is **released** (free again).
+5. **Asked at the click.** Nothing covers it (or the price is not known): a person — `source` `ui` or `keyboard` — gets the **"Approve spending"** popup (`confirmSpend` hook, `confirmDialog`): "*items*. *N* credits?" or "*items*. The price is not known." Approve → an approval of exactly that amount, held for exactly that run (a price that moved while the popup was open is refused, never assumed). Cancel → `REJECTED` "Not approved.". **Anyone else** (an agent, a plugin, the system) → `NEEDS_APPROVAL`: "This costs *N* credits (*items*). A person must approve an amount first." or "The price of this is not known (*items*). Only a person can run it.", with the quote as JSON in `detail`.
+
+Every move of the book announces `spend.changed { projectId }`. The person's side is three core commands: `spend.approve { amount, planId?, note? }` (a budget for the open project, or one plan of it), `spend.list { planId? }` (approvals with what is used, held and remaining — agents read it), `spend.revoke { approvalId }`. Approving and revoking are person-only: `agentVisible: false` **and** the handler refuses any `source` but `ui` / `keyboard` (`REJECTED`, "Only a person can approve spending in the app."). Approvals live in memory for the session. A plugin labels its own paid command the same way (`risk: "spend"` + `price` on the spec it registers).
+
 ## Direct writes that stay outside the bus (I12 scope)
 
 Everything a user *decides* is a command. What stays a direct store write is bookkeeping, per-frame motion or pure view state: a run's outcome through the one terminal writer (`settleNodeRun` / `settleNodeRuns` — a dropped file's probe filling in its card is one), every background patch through `queueNodePatch` (`src/state/patchQueue.ts`: one store commit per frame, captured for one canvas), status / progress `updateNodeData`, layout `mutate({ snapshot: false })`, `onNodesChange` / `onEdgesChange` / `setViewport` per pointer move, selection-only mutates, drag-start snapshots, the node shell's measured auto height (a background patch), the generation jobs' own writes, pure UI state (`setRenamingNode`, `setFullscreen`, `setPromptAppend`, `setLibOpen`, `setSpaceHeld`, `openCtxMenu`, the dock's `setSidebarW`), and the one `setView("canvas")` inside the `enterProject` doorway (`controller.ts`). A key binding of the key router (`src/shortcuts/router.ts`, `src/kernel/registry/surfaces.ts`) answers either `{ command, params }` — dispatched with `source: "keyboard"` — or `{ local, run }`, which is this same view-state class and nothing else (the rename bar, closing a view panel, the paste chooser, the Space hold, video transport); every key that changes the document is a command. The prompt picker opens through `prompts.openPicker`; the engine switches through `engine.setMode` (behind the credit-spend confirm — the engine chip is read-only).
@@ -88,6 +104,7 @@ Everything a user *decides* is a command. What stays a direct store write is boo
 | Where | Codes |
 | --- | --- |
 | the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME` |
+| the spend gate (a `risk: "spend"` command) | `NEEDS_APPROVAL` (no approval covers it and no person can be asked — the quote is the detail), `REJECTED` ("Not approved." / "The price changed while the approval was open."), or whatever its `price` threw (`NOT_FOUND` for an unknown card) |
 | core handlers | `NOT_FOUND`, `REJECTED` (connect, engine, plugins), `NOT_A_GENERATOR`, `NOT_A_RESULT`, `EMPTY_CLIPBOARD`, `SINGLE_CANVAS`, `CATEGORY_DISABLED`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `EMPTY_DOC`, `WRONG_PROJECT`, `PROJECT_OPEN`, `UNSUPPORTED_NODE`, `EXISTS` (docs), `NOTHING_TO_SAVE` / `MISSING_PARAM` / `FORBIDDEN` (recipes) |
 | plugin commands | `UNSUPPORTED_ITEM`, `NOT_READY` (the Library, the provider's media commands, the screenshot) |
 | the run registry (any command that starts a run on a card) | `BUSY` — the card already has an active run (`run.cancel {nodeId}` or wait) |
@@ -119,6 +136,13 @@ The Terminal shows the caller-mistake codes (`SOFT_CODES` in the Terminal store)
 | `engine.setMode` is the only way to switch engines; the engine chip is read-only | a money path needs the credit-spend confirm | a toggle in the chip |
 | Core offers a plugin's command by `commandTitle()` / `hasCommand()` only | I15: nothing provider-specific in core; a missing plugin hides the button | importing the plugin's command def |
 | The Terminal levels a failure by its code (`SOFT_CODES` → warn) | a caller's mistake must not read like a crash | every failure at error level |
+| Commands carry a `risk` label (`read` / `change` / `spend` / `outward`); only `spend` is enforced today | money is the one risk that needs a gate now (FR-PAY-03, O-14: an agent could spend once test mode was off); the other labels name the rest for the agent door | a boolean `paid` flag; enforcing all four labels at once |
+| The spend gate lives in the bus, after the params parse and before the handler, and prices every call through the spec's `price` | every door — a click, a key, a recipe, a plugin, an agent — passes the one check; a refused call never reaches the handler, the undo stack or `command.dispatched` | checking inside each handler (one forgotten check spends); trusting the engine switch alone |
+| A price that is not known (`amount: null`) is person-only | an approved budget cannot be measured against an unknown sum; a person can say yes to it knowingly | letting a budget pay for unknown prices; refusing unknown prices outright (the person could never run them) |
+| A paid command dispatched by a paid parent's own handler draws on the parent's approval, up to the parent's amount | `gen.rerun` dispatches `gen.run`: one request must be asked and held once; a child dearer than its parent still meets the gate | skipping the gate for every child (a free parent could launder a paid child); holding twice |
+| A yes in the popup is an approval of exactly that run, re-priced after the yes; it is revoked if the run fails | a click must never leave a budget behind for an agent, and the sum the person saw must be the sum spent | a click that tops up a budget; trusting the first quote after a seconds-long popup |
+| Approve / revoke accept `source: "ui"` / `"keyboard"` only, and are hidden from agents | an approval is a person's decision (NFR-SAFE-02); hidden-but-dispatchable would leak through recipes and plugins | an agent-visible approve behind a confirm word |
+| A hold is settled when the handler finishes, not when the provider bills | the bus sees the command, not the provider's account; `gen.run` returns once its job is queued, so a provider that refuses later does not give the hold back | waiting for the run's end (a second lifecycle for the book to follow) |
 
 ## Where to look next
 

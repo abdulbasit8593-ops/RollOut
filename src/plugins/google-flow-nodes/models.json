@@ -12,7 +12,8 @@
       "refs": { "image": true, "video": false, "max": 8 },
       "maxBatch": 4
     },
-    "ui": { "iconLetter": "G", "credits": 450, "badge": "New", "tags": ["Realistic"], "description": "Top image quality, complex scenes, sharp detail." }
+    "ui": { "iconLetter": "G", "credits": 450, "badge": "New", "tags": ["Realistic"], "description": "Top image quality, complex scenes, sharp detail." },
+    "price": { "unit": "credits", "perItem": 0, "note": "free on the owner's plan", "asOf": "2026-12" }
   },
   {
     "id": "nano-banana-2",
@@ -27,7 +28,8 @@
       "refs": { "image": true, "video": false, "max": 8 },
       "maxBatch": 4
     },
-    "ui": { "iconLetter": "G", "credits": 333, "tags": ["Realistic", "Fast"], "description": "World knowledge, precise text, consistent characters, fast." }
+    "ui": { "iconLetter": "G", "credits": 333, "tags": ["Realistic", "Fast"], "description": "World knowledge, precise text, consistent characters, fast." },
+    "price": { "unit": "credits", "perItem": 0, "note": "free on the owner's plan", "asOf": "2026-12" }
   },
   {
     "id": "veo-3-1",
@@ -59,6 +61,7 @@
       "refs": { "image": true, "video": true, "max": 8 },
       "maxBatch": 4
     },
-    "ui": { "iconLetter": "O", "credits": 240, "tags": ["Fast", "Low Cost"], "description": "Quick drafts, flexible ingredient mixing, image + video refs." }
+    "ui": { "iconLetter": "O", "credits": 240, "tags": ["Fast", "Low Cost"], "description": "Quick drafts, flexible ingredient mixing, image + video refs." },
+    "price": { "unit": "credits", "perSecond": 3, "note": "3 credits a second up to 10 s", "asOf": "2026-12" }
   }
 ]

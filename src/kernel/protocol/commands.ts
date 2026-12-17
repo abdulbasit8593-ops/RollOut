@@ -25,6 +25,37 @@ export type Availability = (typeof AVAILABILITIES)[number];
 /** One rule for command names, shared with manifests. */
 export const COMMAND_NAME_RE = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
 
+/**
+ * What a command may do to the world — its RISK label (core change 2 of the harness):
+ *   read     only looks (a query)
+ *   change   changes the app's own state
+ *   spend    may cost money at a provider (credits): the bus runs it only inside an amount a person approved
+ *   outward  sends something out of the app (a file, a message) that costs nothing
+ * Only `spend` is enforced today (the spend gate in commands/bus.ts); the other three are labels.
+ */
+export const COMMAND_RISKS = ["read", "change", "spend", "outward"] as const;
+export type CommandRisk = (typeof COMMAND_RISKS)[number];
+
+/** What one run of a `spend` command costs, worked out BEFORE it runs (a person sees it as a sum before the yes). */
+export interface PriceQuote {
+  /** credits; null = the price is not known (only a person can run it) */
+  amount: number | null;
+  unit: "credits";
+  /** what is bought, in words a person reads in the "Approve spending" popup, e.g. "2 <model label> videos, 8 s each" */
+  items: string;
+  /** true = nothing is really spent (the placeholder engine, a replay) */
+  simulated?: boolean;
+  /** the plan the spend is for: that plan's own approvals are drawn on before the project-wide ones */
+  planId?: string;
+}
+
+/** What a price function knows besides the params. */
+export interface PriceCtx {
+  projectId?: string;
+  canvasId?: string;
+  source: CommandSource;
+}
+
 export interface CommandSpec<P = unknown, R = unknown> {
   /** namespace.verbObject, e.g. "canvas.ingestFiles" */
   name: string;
@@ -37,6 +68,14 @@ export interface CommandSpec<P = unknown, R = unknown> {
   undo: UndoMode;
   availableWhen?: Availability;
   agentVisible: boolean;
+  /** what the command may do to the world; `spend` puts it behind the bus's spend gate (an approved amount, or a person's yes) */
+  risk?: CommandRisk;
+  /**
+   * A `spend` command's price for these params, asked BEFORE the handler runs. Absent, null or an amount of null = not
+   * known: only a person can run it. A throw fails the command (the handler never runs). Method syntax on purpose: the
+   * params stay bivariant, so a typed spec still registers as CommandSpec<unknown, unknown>.
+   */
+  price?(params: P, ctx: PriceCtx): PriceQuote | null | Promise<PriceQuote | null>;
 }
 
 export interface CommandInvocation {
@@ -97,6 +136,7 @@ export const CommandDescriptorSchema = z.object({
   undo: z.enum(UNDO_MODES).describe("undo mode"),
   availableWhen: z.enum(AVAILABILITIES).optional().describe("when it may run"),
   agentVisible: z.boolean().describe("exposed to agents"),
+  risk: z.enum(COMMAND_RISKS).optional().describe("what it may do to the world; spend = it costs credits and runs only inside an amount a person approved (spend.list)"),
   paramsSchema: z.record(z.string(), z.unknown()).describe("JSON Schema of params"),
   resultSchema: z.record(z.string(), z.unknown()).optional().describe("JSON Schema of the result"),
 });
@@ -110,6 +150,7 @@ export function describeCommand(spec: CommandSpec<unknown, unknown>): CommandDes
     undo: spec.undo,
     ...(spec.availableWhen ? { availableWhen: spec.availableWhen } : {}),
     agentVisible: spec.agentVisible,
+    ...(spec.risk ? { risk: spec.risk } : {}),
     // input mode: a field with a .default() is OPTIONAL for the caller (output mode would list it as required)
     paramsSchema: z.toJSONSchema(spec.params, { io: "input" }) as Record<string, unknown>,
     ...(spec.result ? { resultSchema: z.toJSONSchema(spec.result) as Record<string, unknown> } : {}),

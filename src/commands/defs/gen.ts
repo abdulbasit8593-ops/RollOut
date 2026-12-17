@@ -23,14 +23,17 @@ import {
   togglePick,
 } from "../../plugins/gen-kit/genFeature";
 import { spawnFrameGens, spawnIngredientGens } from "../../canvas/spawnGens";
-import { DEFAULT_ASPECT, DEFAULT_DURATION, DEFAULT_VIDEO_MODE, defaultImageModelId, defaultVideoModelId } from "../../plugins/gen-kit/catalog";
+import { DEFAULT_ASPECT, DEFAULT_BATCH, DEFAULT_DURATION, DEFAULT_VIDEO_MODE, defaultImageModelId, defaultVideoModelId, quoteFor } from "../../plugins/gen-kit/catalog";
+import { getEngineMode } from "../../plugins/gen-kit/engine";
+import { listGenerationProviders } from "../../plugins/gen-kit/registry";
 import { assignFrame, assignFrameFromSpec } from "../../canvas/frameAssign";
 import { reg } from "../define";
 import { hasExecutor, runExecutor } from "../../kernel/registry/executors";
 import { FrameSpecSchema, NodeIdsSchema } from "../schemas";
 import { requireNode, requireNodes, requireSelectedVideoGens } from "./canvas";
 import { resolveNodeTypeId } from "../../kernel/registry/nodeTypes";
-import type { GenKind } from "../../types";
+import type { PriceQuote } from "../../kernel/protocol/commands";
+import type { GenKind, GenNodeData } from "../../types";
 
 const genId = z.string().describe("generator node id (flow.imageGen or flow.videoGen)");
 const nodeId = z.string().describe("node id");
@@ -55,17 +58,84 @@ function requireGenerator(id: string) {
   return n;
 }
 
+/* ------------------- the price of a generation (the spend gate) ------------------- */
+
+/** One request's quote: the placeholder engine sends nothing; otherwise the provider's catalog prices model × count (× seconds). */
+function generationQuote(o: { video: boolean; model: string; count: number; seconds?: number }): PriceQuote {
+  if (getEngineMode() === "placeholder") {
+    return { amount: 0, unit: "credits", items: `${o.count} ${o.video ? "video" : "image"}${o.count === 1 ? "" : "s"} (placeholder engine: nothing is sent)`, simulated: true };
+  }
+  return quoteFor(listGenerationProviders()[0]?.id ?? "", o.model, { count: o.count, ...(o.video && o.seconds !== undefined ? { seconds: o.seconds } : {}) });
+}
+
+/** What gen.run costs on this card — the generator's model × batch (× its duration for a per-second price), read exactly
+ *  as generateImages / generateVideos read it. A card with a local executor (a Transcribe card) sends nothing. A bad id
+ *  throws what the handler would (NOT_FOUND, NOT_A_GENERATOR), so nothing runs. */
+export function genRunQuote(genId: string): PriceQuote {
+  const n = requireNode(genId);
+  if (hasExecutor(n.type)) return { amount: 0, unit: "credits", items: "a card that runs on this computer: nothing is sent" };
+  requireGenerator(genId);
+  const gd = n.data as GenNodeData;
+  const video = n.type === "flow.videoGen";
+  return generationQuote({ video, model: (video ? gd.videoModel ?? defaultVideoModelId() : gd.model ?? defaultImageModelId()) as string, count: gd.batch ?? DEFAULT_BATCH, seconds: gd.durationSec ?? DEFAULT_DURATION });
+}
+
+/** What gen.rerun will run — its handler and its price read this one answer: the card's RECORDED settings, and the
+ *  original generator when its settings still match (its CURRENT batch applies), else none (a fresh one, batch 1). */
+function rerunTarget(cardId: string) {
+  const card = requireNode(cardId);
+  if (card.type !== "genImage" && card.type !== "genVideo") {
+    throw new KernelError("NOT_A_RESULT", `Node "${cardId}" is a ${card.type ?? "node"}, not a result card.`, "Pass a genImage or genVideo id.");
+  }
+  const d = card.data as Record<string, unknown>;
+  const isImage = card.type === "genImage";
+  const recorded = isImage
+    ? { prompt: String(d.prompt ?? ""), model: (d.model as string) ?? defaultImageModelId(), aspect: (d.aspect as string) ?? DEFAULT_ASPECT }
+    : {
+        prompt: String(d.prompt ?? ""),
+        videoModel: (d.videoModel as string) ?? defaultVideoModelId(),
+        durationSec: (d.durationSec as number) ?? DEFAULT_DURATION,
+        aspect: (d.aspect as string) ?? DEFAULT_ASPECT,
+        mode: (d.mode as string) ?? DEFAULT_VIDEO_MODE,
+      };
+  const nodes = canvasStore.getState().nodes;
+  const gen = nodes.find((n) => n.id === (d.genId as string));
+  const gd = (gen?.data ?? {}) as Record<string, unknown>;
+  const sameSettings =
+    gen &&
+    (gen.type === (isImage ? "flow.imageGen" : "flow.videoGen")) &&
+    String(gd.prompt ?? "") === recorded.prompt &&
+    (isImage
+      ? ((gd.model as string) ?? defaultImageModelId()) === (recorded as { model: string }).model &&
+        ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect
+      : ((gd.videoModel as string) ?? defaultVideoModelId()) === (recorded as { videoModel: string }).videoModel &&
+        ((gd.durationSec as number) ?? DEFAULT_DURATION) === (recorded as { durationSec: number }).durationSec &&
+        ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect &&
+        ((gd.mode as string) ?? DEFAULT_VIDEO_MODE) === (recorded as { mode: string }).mode);
+  const reuse = sameSettings && gen ? gen : undefined;
+  const quote = (): PriceQuote =>
+    generationQuote({
+      video: !isImage,
+      model: isImage ? (recorded as { model: string }).model : (recorded as { videoModel: string }).videoModel,
+      count: reuse ? ((gd.batch as number) ?? DEFAULT_BATCH) : 1,
+      ...(isImage ? {} : { seconds: (recorded as { durationSec: number }).durationSec }),
+    });
+  return { card, d, isImage, recorded, reuse, quote };
+}
+
 export function registerGenCommands(bus: CommandBus): void {
   reg(
     bus,
     {
       name: "gen.run",
       title: "Run generator",
-      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead: the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends.",
+      description: "Run a generator: N result cards appear at once (queued), then the jobs fill them in. Returns as soon as the cards exist; watch node statuses (get_graph / get_runs) for progress. It spends: the price is the generator's model × batch (× seconds for a per-second price) from the provider's catalog, and it runs only inside an amount a person approved (spend.list) — otherwise NEEDS_APPROVAL, with the quote in the detail. A plugin node type with an executor (a Transcribe card) runs through the plugin host instead (on this computer, free): the command answers as soon as the run is accepted (a refusal such as BUSY or NOT_AVAILABLE still comes back) and the card's status says how it ends.",
       params: z.object({ genId }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
+      risk: "spend",
+      price: ({ genId }) => genRunQuote(genId),
     },
     async ({ genId }, ctx) => {
       const n = requireNode(genId);
@@ -299,50 +369,24 @@ export function registerGenCommands(bus: CommandBus): void {
       name: "gen.rerun",
       title: "Re-run with same settings",
       description:
-        "Run a result card's RECORDED settings again (the card's recorded provenance, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges (a card cannot reconstruct its refs) — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated.",
+        "Run a result card's RECORDED settings again (the card's recorded provenance, not the generator's possibly-changed data). Reuses the original generator when its settings still match (its CURRENT batch applies); otherwise seeds a fresh one near the card with batch 1 and NO reference edges (a card cannot reconstruct its refs) — undoing that path takes two steps (cards, then generator), mirroring the manual add+run flow. Old video cards without recorded aspect/mode fall back to defaults, narrated. It spends like gen.run (priced before anything is seeded; the gen.run it dispatches rides on the same approval).",
       params: z.object({ nodeId: nodeId.describe("a genImage or genVideo card id") }),
       result: z.object({ genId: z.string().describe("the generator that ran"), created: z.boolean().describe("true when a fresh generator was seeded") }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
+      risk: "spend",
+      price: ({ nodeId: cardId }) => rerunTarget(cardId).quote(),
     },
     async ({ nodeId: cardId }, cctx) => {
-      const card = requireNode(cardId);
-      if (card.type !== "genImage" && card.type !== "genVideo") {
-        throw new KernelError("NOT_A_RESULT", `Node "${cardId}" is a ${card.type ?? "node"}, not a result card.`, "Pass a genImage or genVideo id.");
-      }
-      const d = card.data as Record<string, unknown>;
-      const isImage = card.type === "genImage";
-      const recorded = isImage
-        ? { prompt: String(d.prompt ?? ""), model: (d.model as string) ?? defaultImageModelId(), aspect: (d.aspect as string) ?? DEFAULT_ASPECT }
-        : {
-            prompt: String(d.prompt ?? ""),
-            videoModel: (d.videoModel as string) ?? defaultVideoModelId(),
-            durationSec: (d.durationSec as number) ?? DEFAULT_DURATION,
-            aspect: (d.aspect as string) ?? DEFAULT_ASPECT,
-            mode: (d.mode as string) ?? DEFAULT_VIDEO_MODE,
-          };
+      const { card, d, isImage, recorded, reuse: gen } = rerunTarget(cardId);
       if (!isImage && (d.aspect === undefined || d.mode === undefined)) {
         // pre-Phase-12 cards never recorded these — say what is being assumed
         cctx.log("info", `re-run: this older card recorded no aspect/mode — using ${recorded.aspect} / ${(recorded as { mode?: string }).mode}`);
       }
-      const nodes = canvasStore.getState().nodes;
-      const gen = nodes.find((n) => n.id === (d.genId as string));
-      const gd = (gen?.data ?? {}) as Record<string, unknown>;
-      const sameSettings =
-        gen &&
-        (gen.type === (isImage ? "flow.imageGen" : "flow.videoGen")) &&
-        String(gd.prompt ?? "") === recorded.prompt &&
-        (isImage
-          ? ((gd.model as string) ?? defaultImageModelId()) === (recorded as { model: string }).model &&
-            ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect
-          : ((gd.videoModel as string) ?? defaultVideoModelId()) === (recorded as { videoModel: string }).videoModel &&
-            ((gd.durationSec as number) ?? DEFAULT_DURATION) === (recorded as { durationSec: number }).durationSec &&
-            ((gd.aspect as string) ?? DEFAULT_ASPECT) === recorded.aspect &&
-            ((gd.mode as string) ?? DEFAULT_VIDEO_MODE) === (recorded as { mode: string }).mode);
       let targetGenId: string;
       let created = false;
-      if (sameSettings && gen) {
+      if (gen) {
         targetGenId = gen.id; // the original generator still says exactly what the card recorded
       } else {
         // seed a fresh generator near the card from its RECORDED settings.

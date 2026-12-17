@@ -18,12 +18,15 @@
  *   flow.pickDownload {nodeId, x, y}  UI: fetch the options and open the menu
  *
  * Money rule: a priced option ("4K Upscaled – 50 credits" for videos) is
- * refused while test mode is on and confirmed by the user otherwise; image
- * upscales are free per the guide.
+ * refused while test mode is on; otherwise flow.downloadMedia is a `spend`
+ * command whose price is not known, so the bus's spend gate asks the person
+ * ("Approve spending") and refuses an agent; image upscales are free per the guide.
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
+import type { PriceQuote } from "../../kernel/protocol/commands";
 import { KernelError } from "../../kernel/protocol/errors";
+import { run as runAsPerson } from "../../commands/ui";
 import { handleOf, isMediaSettled } from "../../kernel/media/pool";
 import { canvasStore } from "../../state/canvasStore";
 import { useApp, type CtxMenuItem } from "../../state/appStore";
@@ -90,6 +93,21 @@ function providerRefOf(nodeId: string): ProviderMediaRef {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * What flow.downloadMedia costs (the spend gate's quote). A download spends only through an upscale Google Flow prices,
+ * and FlowPilot refuses every priced entry unless `allowPaid` is true (INTEGRATION_GUIDE: download-media) — so the
+ * original quality, any download without allowPaid, and any download while test mode is on (the handler refuses a paid
+ * one) cost nothing. An upscale with allowPaid is a price the app does not know: only a person can approve it.
+ */
+export function downloadQuote(nodeId: string, quality: Quality, allowPaid: boolean | undefined): PriceQuote {
+  providerRefOf(nodeId); // a card that did not come from Flow fails as the handler would (UNSUPPORTED_NODE), before any talk of money
+  const n = requireNode(nodeId);
+  const what = `download "${(n.data as { name?: string }).name ?? nodeId}" from Google Flow at ${quality}`;
+  if (quality === "original" || !allowPaid) return { amount: 0, unit: "credits", items: `${what} (no paid upscale)` };
+  if (getFlowConfig().testMode) return { amount: 0, unit: "credits", items: `${what} (test mode is on: a priced download is refused, nothing is spent)` };
+  return { amount: null, unit: "credits", items: `${what} (an upscale Google Flow prices)` };
+}
 
 export function registerFlowMediaCommands(ctx: PluginContext): void {
   ctx.commands.register(
@@ -174,12 +192,14 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
     {
       name: "downloadMedia",
       title: "Download from Google Flow at a quality",
-      description: "Download a Flow-made card at a quality (original, 2k, 4k for images; original = 720p, 1080p, 4k for videos) and place the file as a NEW card right of the source. A priced quality (video 4K, 50 credits) needs allowPaid and test mode OFF.",
+      description: "Download a Flow-made card at a quality (original, 2k, 4k for images; original = 720p, 1080p, 4k for videos) and place the file as a NEW card right of the source. A priced quality (video 4K, 50 credits) needs allowPaid and test mode OFF — and, as its price is not known to the app, a person's approval at the click (an agent gets NEEDS_APPROVAL). Without allowPaid FlowPilot refuses every priced entry, so nothing can be spent.",
       params: z.object({ nodeId: z.string(), quality: z.enum(QUALITIES), allowPaid: z.boolean().optional().describe("spend credits on a priced quality (video 4K)") }),
       result: z.object({ newNodeId: z.string(), filename: z.string(), bytes: z.number(), chosen: z.string().optional() }),
       undo: "internal",
       availableWhen: "canvasOpen",
       agentVisible: true,
+      risk: "spend",
+      price: ({ nodeId, quality, allowPaid }) => downloadQuote(nodeId, quality, allowPaid),
     },
     async ({ nodeId, quality, allowPaid }) => {
       const p = providerRefOf(nodeId);
@@ -261,12 +281,10 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
         const paidBlocked = o.priced && getFlowConfig().testMode;
         return {
           label: `${o.text}${paidBlocked ? " — needs test mode OFF" : ""}`,
-          run: async () => {
+          run: () => {
             if (!o.quality || paidBlocked) return;
-            if (o.priced && !(await ctx.ui.confirm({ title: "Spend credits?", message: `"${o.text}" spends Google Flow credits.`, okLabel: "Download" }))) return;
-            void ctx.commands.dispatch("flow.downloadMedia", { nodeId, quality: o.quality, allowPaid: o.priced }).then((res) => {
-              if (!res.ok) useApp.getState().toast(res.error.message);
-            });
+            // a person's click on the row: the bus's spend gate shows "Approve spending" for a priced option (one popup, the sum first)
+            void runAsPerson("flow.downloadMedia", { nodeId, quality: o.quality, allowPaid: o.priced });
           },
         };
       });

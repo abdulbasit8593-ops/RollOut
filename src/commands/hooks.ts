@@ -1,6 +1,7 @@
 /**
  * App-side wiring of the kernel bus: the availability probes, the undo
- * snapshot, correlation stamps and the terminal logger. Since Phase 3 the
+ * snapshot, correlation stamps, the terminal logger and the spend gate's
+ * "Approve spending" popup (confirmSpend). Since Phase 3 the
  * emit hook is the real event hub — the Terminal narrates failures through
  * its own `command.failed` subscription (terminalStore.ts), not here.
  * The kernel never reads a store (§4); everything it needs is injected.
@@ -13,6 +14,8 @@ import { configureHistoryFocus, registerHistoryProvider } from "../kernel/regist
 import { useProjects } from "../projects/projectsStore";
 import { term } from "../plugins/terminal/store";
 import { activeSurface } from "../shortcuts/router";
+import { confirmDialog } from "../ui/dialogs";
+import { spendQuestion } from "../kernel/spend/spendBook";
 
 export function installBusHooks(bus: CommandBus): void {
   // FP2-4: the canvas is one undo provider among others; history.undo asks the provider of the ACTIVE key surface
@@ -49,4 +52,6 @@ export function installBusHooks(bus: CommandBus): void {
     log: (level, tag, text, detail, ctx) => term[level](tag, text, detail, ctx),
     emit: (name, payload, ctx) => eventHub.emit(name, payload, ctx),
   });
+  // the spend gate's question to a person (core change 3): the one popup system, the sum shown before the yes
+  bus.setHooks({ confirmSpend: (q) => confirmDialog({ title: "Approve spending", message: spendQuestion(q), okLabel: "Approve", cancelLabel: "Cancel" }) });
 }
