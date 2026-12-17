@@ -54,7 +54,7 @@ Call `get_state` first. With no project open it, `list_commands`, `describe_comm
 | Tool | Params | What it returns |
 | --- | --- | --- |
 | `get_state` | — | The kernel snapshot (project, canvas summary, active runs, queue, media stats) + the last 3 failed actions (`recentErrors`), `recentErrorsTotal` (how many failed in the ring) and a `note`: `get_action_log` gives the rest. Never guarded. |
-| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. Every node carries `omittedKeys`: the data keys it has that the view does not show (names only, never values). |
+| `get_graph` | — | The open canvas as a compact graph — nodes with whitelisted data (media as keys, never bytes) plus each node's derived `status`, its `lastRun` outcome and, on media cards, `mediaReady` (never the raw `data.status` word), edges with ids. Every node carries `omittedKeys`: the data keys it has that the view does not show (names only, never values). A canvas drawn from a plan carries `derivedFrom { planId, section, builtAt }` (see below). |
 | `list_commands` | `namespace?` `offset?` `limit?` `brief?` | Every agent-visible command with its JSON-Schema params and its availability, plus `total`, `returned`, `offset` and `next`. With no `limit` you get every command; `brief: true` drops the schemas (`describe_command` gives one in full). Never guarded. |
 | `describe_command` | `name` | One command's full descriptor (title, description, params schema, result schema, availability). Never guarded. |
 | `dispatch` | `name` `params?` | Runs a command — the same path the UI uses. Non-agent-visible commands are `FORBIDDEN`; with no project open only an `always` command runs (`project.list` / `project.create` / `project.enter`), the rest are `NO_PROJECT`. |
@@ -68,6 +68,15 @@ Call `get_state` first. With no project open it, `list_commands`, `describe_comm
 | `docs_get` | `id` `raw?` | One document: its markdown `body` once; `raw: true` also returns `markdown`, the page with its frontmatter. |
 | `docs_search` | `query` `offset?` `limit?` | `{ hits }`: a page of scored matches; `total` is every match; `limit` 1 to 50, default 20. |
 | `briefing` | `planId?` `stage?` | A briefing for one plan and stage: the state, the rules in scope, the budget, what is waiting for a person. A read: it never touches the command bus. Answers `NOT_AVAILABLE` ("No plan source: the production plugin is off.") while the production plugin is off. |
+
+### A canvas drawn from a plan says so
+
+A **canvas drawn from a plan** is a canvas the production plugin's builder wrote from a plan of record (`plan.buildCanvas`, `plan.showTake`): every card and arrow on it comes from the plan, so a command that adds or removes a card or an arrow is refused there with `DERIVED_CANVAS` ("This canvas is drawn from the plan. Change the plan."). An agent can tell such a canvas BEFORE it acts:
+
+- `get_graph` (and `graph.get`, and the `canvas` of `get_state`) carries `derivedFrom { planId, section, builtAt }` — the plan, the section it shows, when it was last drawn; a free canvas has no `derivedFrom`;
+- `workspace.list` (through `dispatch`) marks each such canvas in its list with `derivedFrom { planId, section }`.
+
+To change what such a canvas shows, change the plan (`plan.patch`) and draw it again (`plan.buildCanvas`). Moving cards, selecting, renaming and data edits stay free there.
 
 ### Every list says what it left out
 
@@ -108,6 +117,7 @@ A recipe is a saved sequence of commands (see `recipes.*` in the [command catalo
 | A browser `Origin` from a foreign site is refused on every route, `/health` included, with EXACT host matching | DNS-rebinding hardening from the MCP spec; `http://localhost.evil.com` starts with `http://localhost` | Prefix matching; no origin check |
 | `GET /health` is the one open route and reveals only the app name, version and the `/mcp` path | A client can find the endpoint; a hostile page learns nothing else | Health behind the token |
 | Guarded tools answer `NO_PROJECT`; `get_state`, `list_commands`, `describe_command`, `dispatch` and `tools/list` are never guarded, and `dispatch` lets only an `always` command through on the gate | A client must be able to see status, enumerate tools AND open a project before one is open — a blanket guard refused `dispatch project.enter`, the very command the error named; the bus would only say `NOT_AVAILABLE` | Guarding everything; a hard-coded list of command names in the tool |
+| A canvas drawn from a plan says so in `get_graph` / `graph.get` and in `workspace.list` (`derivedFrom`) | An agent must know a structure command will be refused before it tries one, not learn it from a `DERIVED_CANVAS` refusal | Only the refusal; a separate "is this a plan canvas" tool |
 | Commands that create cards return the ids they made; `library.sendNodeToLibrary` returns the item id; a plugin type lists its agent-visible data keys in its manifest (`agent.dataKeys`) | An agent must never diff the graph to find what it just made, and a plugin's card must be readable without editing core | Void results; showing every key of an unknown type |
 | Reads bypass the command bus; mutations dispatch with `source: "agent"` | Reads must not spam the action log; every mutation an agent makes must be visible (the ⚡ badge) | Reads as commands |
 | Non-agent-visible commands are `FORBIDDEN` at the tool layer too | The bus gate and the tool gate must agree; a saved recipe cannot launder a UI-only command (`recipes.apply` refuses for an agent caller) | Trusting the bus alone |

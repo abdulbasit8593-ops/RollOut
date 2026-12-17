@@ -217,6 +217,7 @@ describe("every canvas load / save outside src/storage runs inside the canvas la
   it("the call sites are exactly the known files", () => {
     expect([...new Set(sites.map((s) => s.file))].sort()).toEqual([
       "src/docs/canvasBuilder.ts",
+      "src/plugins/production/canvas/write.ts", // the plan builder reads a closed derived canvas
       "src/projects/projectsStore.ts",
       "src/state/controller.ts",
       "src/state/nodeOutcomeSink.ts",

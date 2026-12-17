@@ -21,7 +21,7 @@ export function registerQueryCommands(bus: CommandBus): void {
     {
       name: "graph.get",
       title: "Read the canvas",
-      description: "The compact view of the open canvas: nodes with whitelisted data (prompts, models, names) plus each node's DERIVED status (queued / running / done / failed / cancelled / interrupted / idle), its lastRun outcome and, on media cards, mediaReady, edges as ids with kind/slot, the camera and the revision. Call this before acting on node ids.",
+      description: "The compact view of the open canvas: nodes with whitelisted data (prompts, models, names) plus each node's DERIVED status (queued / running / done / failed / cancelled / interrupted / idle), its lastRun outcome and, on media cards, mediaReady, edges as ids with kind/slot, the camera and the revision. A canvas drawn from a plan carries derivedFrom { planId, section, builtAt }: commands that add or remove cards or arrows are refused there (change the plan instead). Call this before acting on node ids.",
       params: z.object({}),
       result: CompactGraphSchema,
       undo: "none",
@@ -30,7 +30,7 @@ export function registerQueryCommands(bus: CommandBus): void {
     },
     () => {
       const s = canvasStore.getState();
-      return compactGraph(s.nodes, s.edges, { canvasId: s.id, name: s.name, rev: s.rev, viewport: s.viewport }, runRegistry);
+      return compactGraph(s.nodes, s.edges, { canvasId: s.id, name: s.name, rev: s.rev, viewport: s.viewport, ...(s.derivedFrom ? { derivedFrom: s.derivedFrom } : {}) }, runRegistry);
     },
   );
 

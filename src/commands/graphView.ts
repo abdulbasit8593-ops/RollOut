@@ -17,6 +17,7 @@
  * finished run reads done — node data holds no status word to leak.
  */
 import type { Edge, Node, Viewport } from "@xyflow/react";
+import type { DerivedFrom } from "../types";
 import type { CompactGraph } from "./schemas";
 import { displayName } from "../canvas/displayName";
 import { handleOf, isMediaReady } from "../kernel/media/pool";
@@ -87,10 +88,12 @@ function nodeIndex(nodes: Node[]): Map<string, Node> {
 export function compactGraph(
   nodes: Node[],
   edges: Edge[],
-  meta: { canvasId: string | null; name: string; rev: number; viewport?: Viewport },
+  meta: { canvasId: string | null; name: string; rev: number; viewport?: Viewport; derivedFrom?: DerivedFrom },
   runs: GraphRuns = NO_RUNS,
 ): CompactGraph {
   return {
+    // a canvas drawn from a plan says so first, so an agent knows before it tries a structure command (DERIVED_CANVAS)
+    ...(meta.derivedFrom ? { derivedFrom: { ...meta.derivedFrom } } : {}),
     canvasId: meta.canvasId,
     name: meta.name,
     rev: meta.rev,

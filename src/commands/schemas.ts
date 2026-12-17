@@ -94,6 +94,14 @@ export const CompactGraphSchema = z
     nodes: z.array(CompactNodeSchema).describe("nodes"),
     edges: z.array(CompactEdgeSchema).describe("edges"),
     note: z.string().optional().describe("what the view leaves out (see each node's omittedKeys)"),
+    derivedFrom: z
+      .object({
+        planId: z.string().describe("the plan this canvas is drawn from"),
+        section: z.string().optional().describe("the plan's section it shows"),
+        builtAt: z.number().describe("when the plan last drew it, epoch ms"),
+      })
+      .optional()
+      .describe("present when the canvas is DRAWN FROM A PLAN: commands that add or remove cards or arrows are refused there (DERIVED_CANVAS) — change the plan (plan.patch) and draw it again (plan.buildCanvas)"),
   })
   .describe("the compact agent view of the open canvas");
 export type CompactGraph = z.infer<typeof CompactGraphSchema>;
@@ -103,6 +111,10 @@ export const CanvasMetaSchema = z
     id: z.string().describe("canvas id"),
     name: z.string().describe("canvas name"),
     updatedAt: z.number().describe("last save, epoch ms"),
+    derivedFrom: z
+      .object({ planId: z.string().describe("the plan this canvas is drawn from"), section: z.string().optional().describe("the plan's section it shows") })
+      .optional()
+      .describe("present when the canvas is DRAWN FROM A PLAN: it refuses commands that add or remove cards or arrows (DERIVED_CANVAS) — change the plan instead"),
   })
   .describe("a canvas in the tab strip");
 

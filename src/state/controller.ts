@@ -536,7 +536,7 @@ function applyDerivedLive(doc: CanvasDoc): void {
 }
 
 /**
- * The plan builder's door (core change 1 of the harness; Task K draws with it): write a canvas DRAWN FROM A PLAN.
+ * The plan builder's door (core change 1 of the harness; the production plugin's canvas/write.ts draws with it): write a canvas DRAWN FROM A PLAN.
  * - `doc.derivedFrom` is required (BAD_PARAMS without it).
  * - `doc.id` empty, unknown or deleted → a NEW canvas with a new id, appended to the workspace index (`created: true`);
  *   otherwise the stored canvas is replaced in place (`created: false`). A FREE canvas is never overwritten (REJECTED).

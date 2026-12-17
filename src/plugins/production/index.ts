@@ -2,7 +2,8 @@
  * Activation of the production plugin (namespace `plan`): the plan of record.
  * It makes the plan repository over `broll-production` (opened LAZILY, on the
  * first command — activation never touches IndexedDB), adds the Storyboard
- * tab, registers the plan.* commands, keeps the tab's feed moving on
+ * tab and the Inspector's "From the plan" section (cards drawn from a plan),
+ * registers the plan.* commands, keeps the tab's feed moving on
  * `plan.changed` and on a project switch, and — inside the desktop app —
  * reads the user's own playbooks from `<appData>/playbooks/` in the
  * background, registered while the plugin lives.
@@ -16,8 +17,10 @@ import { registerKitCommands } from "./kit/commands";
 import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
+import { registerCanvasCommands } from "./canvasCommands";
 import { registerPlaybook, userPlaybooks } from "./playbooks";
 import { StoryboardView } from "./ui/StoryboardView";
+import { ChainSection } from "./ui/ChainSection";
 import { armStoryboard } from "./surface";
 import { usePlanFeed } from "./ui/feed";
 
@@ -35,6 +38,16 @@ export const activate: Activate = (ctx) => {
   registerReviewCommands(ctx, repo);
   const offBriefing = registerBriefing(ctx, repo);
   const offPlanEdit = registerPlanEditCommands(ctx, repo);
+  registerCanvasCommands(ctx, repo);
+  // "From the plan" on every card the plan drew; a section that cannot register (an id another host still holds)
+  // costs the Inspector one section, never the plan's commands
+  const chain = manifest.contributes.inspectorSections![0];
+  try {
+    ctx.inspector.registerSection({ ...chain, appliesTo: { predicate: (node) => typeof node.data?.planId === "string" }, component: ChainSection });
+  } catch (e) {
+    const ke = toKernelError(e);
+    ctx.log.warn(`the Inspector section "${chain.title}" is not shown: ${ke.message}`, ke.detail);
+  }
   const bump = () => usePlanFeed.getState().bump();
   ctx.events.on(PLAN_CHANGED, bump);
   ctx.project.onChange(bump);
@@ -54,7 +67,7 @@ export const activate: Activate = (ctx) => {
     }
   });
 
-  ctx.log.debug(`Storyboard tab and ${manifest.contributes.commands!.length} plan commands registered (the plan store opens on first use)`);
+  ctx.log.debug(`Storyboard tab, the "From the plan" Inspector section and ${manifest.contributes.commands!.length} plan commands registered (the plan store opens on first use)`);
   return () => {
     live = false;
     offBriefing();

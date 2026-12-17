@@ -41,6 +41,9 @@ How we achieve it: the shapes are pure zod schemas in ONE protocol file that eve
 | Plan repository | `repo.ts` in the production plugin: the only code that reads and writes the plan store. |
 | Write lane | The queue in which the repository runs its writes, one at a time, in call order. |
 | Person-only command | A command hidden from agents (`agentVisible: false`) whose handler also refuses every source but the app's UI and keyboard. |
+| Canvas drawn from a plan | A canvas the plan builder writes whole — one per section of a plan — whose every card and arrow comes from the plan; it carries `derivedFrom` and refuses cards and arrows added by hand. |
+| Kept media | What an imported kit kept besides the plan's parts: its `asset` slots and every `extra` take (uploads, 4K copies, cleaned pictures). Never drawn on a canvas. |
+| Chain of a take | Why a take looks the way it does: the slot it was made for, its prompt and model, its references and start frame, the rules in force, the checks that ran and did not, the notes (`plan.takeChain`). |
 
 ## How it works
 
@@ -214,10 +217,52 @@ A section without any timed slot is skipped. The answer is `{ ok, faults, stored
 
 The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowledge` (stores `records`, `meta`). A record has a **scope** (a level from global to project, and a target), a **binding** (what enforces it: a default, a refusal, a check, a gate or only guidance) and a **status**. Imports (`knowledge.import` reads a `rules/1` JSON file or a lessons markdown file), agent proposals and a twenty-rule starter pack all arrive as `proposed`; only a person accepts, drops or edits (`knowledge.accept`, `knowledge.drop`, `knowledge.update` are person-only). `knowledge.rulesFor` hands an agent the ACTIVE rules in scope; `knowledge.stats` says how many active rules have only guidance. Details, the importers' rules and the tab are in the plugin's page (`src/plugins/knowledge/docs/index.md`).
 
+### The canvas drawn from the plan
+
+The plan is also drawn on the canvas, so the inputs, the generators and the takes of every slot are wired together without anyone connecting a port by hand (FR-CMP-02). The production plugin draws ONE canvas per section of the plan that has slots to draw — a hook, the body, or another section of slots such as an imported kit's `cast` — and writes it through the controller's builder door `upsertDerivedCanvas` ([chapter 05](05-state-controller-and-storage.md)); the canvas carries `derivedFrom { planId, section, builtAt }`, so it refuses cards and arrows added by hand and an agent sees the flag in `graph.get` and `workspace.list`. The plan records where each section is drawn in `plan.canvases`.
+
+```text
+ plan.buildCanvas { planId, section? }            plan.showTake { takeId }  (the Storyboard's G)
+        │                                                │ kept media / no file → REJECTED
+        ▼                                                ▼
+ canvas/write.ts   one build at a time                 build the take's section, then
+   find the section's canvas (plan.canvases, else derivedFrom)   workspace.switchCanvas → view.revealNode
+   a live run on one of its cards? → BUSY, nothing written
+   read it now: the OPEN canvas's live content, else the stored document (canvas lane)
+   canvas/build.ts (pure) buildSectionGraph: the plan + takes + marks → cards + arrows
+   carryOver: moved cards keep their place, renames stay, what the canvas learned about each file stays
+   the same drawing? → nothing written; else upsertDerivedCanvas(doc) ──▶ storage, the tab strip, the open store
+   plan.canvases[section] = canvasId
+```
+
+The layout (decided): one row per slot of the section, in slot order; a row is max(380, 220 × its references) high and the next row starts 80 below it. In a row:
+
+| x | What |
+| --- | --- |
+| 0 | the slot's references, 220 apart (a card per reference per slot) |
+| 360 | the image generator — for a slot kind that makes a picture (a sheet's image, a b-roll's start frame) |
+| 900, then every 200 | the picture takes (sheet images, start frames, end frames) |
+| 900 + 200 × max(picture takes, 2) + 160 | the video generator — for a b-roll's video or an avatar line (an avatar line has no image generator) |
+| 540 past the video generator, then every 200 | its takes |
+
+The arrows come from the typed slots only: every reference of a slot → its image generator's `ref` port; the slot's APPROVED start frame (else the pick still standing) → the video generator's `frameFirst`; an avatar line's `master` reference (else its `cast` one) → `frameFirst`. An arrow ends only on a port the target's manifest declares. Ids are deterministic (`pc-<slot>-ref-<ref>`, `pc-<slot>-gen-image`, `pc-<slot>-gen-video`, `pc-<slot>-take-<take>`, `pe-<source>-<target>-<handle>`; a character outside `[A-Za-z0-9_-]` becomes `_`), so the same plan always gives the same graph. Kept media — a slot kind whose every part is `extra` (an imported kit's `asset` slots) and every `extra` take — is never drawn, and neither is a take with no file. A file with no stored picture is born `needsProbe`, like a dropped file, so the app's probe makes its poster when the canvas opens.
+
+A redraw replaces the whole drawing, so the builder keeps what matters itself: each card records where the layout put it (`planAt`) — a card somewhere else was moved by a person and keeps its place; each card records the name the builder gave it (`planName`) — a different name is a person's rename and stays; what the canvas learned about the same file (the probe's poster, size, colour, an unreadable outcome) and every key the builder does not own survive. A drawing identical to the canvas's is not written; a written redraw of the open canvas clears its undo history. A canvas with a live run on one of its cards is never redrawn (`BUSY`).
+
+**The chain of a take** (FR-CMP-04): `plan.takeChain { takeId }` (pure `chain.ts`) answers why a take looks the way it does — the slot, the prompt and model, the references (and whether the take used each), the start frame it was made from, the active rules in force for its part (`knowledge.rulesFor`), the checks that ran and the ones that did not (with why), every decision and note — and `unavailable` names a plugin that is off. The Inspector's **From the plan** section shows it on every card drawn from a plan, with **Open in Storyboard**.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
+| One canvas per script section (and per other section of slots), drawn whole from the plan | A section is the unit a person reviews; a whole ad on one canvas is hundreds of cards; a canvas drawn from one place never disagrees with the plan | One canvas per plan; agents wiring cards by hand |
+| Reference cards per row: a slot gets its own card for each reference it uses | A row reads left to right (inputs → generator → takes) and no arrow crosses another row | One shared reference card with arrows fanning over the canvas |
+| Positions kept on rebuild — the cards a person MOVED (`planAt` records where the layout put each card); the others follow the layout | A person's arrangement survives every redraw, while new columns (a third start frame) never collide with stale positions | Keeping every old position; dropping every position |
+| A redraw carries over a person's rename (`planName`) and what the canvas learned about the same file | Each redraw replaces the whole drawing; a probe's poster and a rename must not be lost to it | Re-reading every file on every redraw; the plan's name always winning |
+| A canvas with a live run on one of its cards is never redrawn (`BUSY`) | A run's settle must land on the card it started on | Redrawing under a run |
+| Kept media (an imported kit's `asset` slots, `extra` takes) is never drawn; `plan.showTake` refuses it | It belongs to no slot's chain; an imported kit holds hundreds of uploads and copies | Drawing every take |
+| An identical drawing is not written again | A repeated G must not churn saves or clear the open canvas's undo history | Writing on every call |
+| A canvas drawn from a plan says so in `graph.get` and `workspace.list` (`derivedFrom`) | An agent must know a structure command will be refused before it tries one | Only the `DERIVED_CANVAS` refusal |
 | "In progress" comes from one in-memory store, `production/liveSlots.ts` (`markLive` / `clearLive` / `useLiveSlots`), and the Storyboard shows the plan Ctrl+Z undoes (`setActivePlan`) | The rows, the strip and the filter count read one set of slots with work running, so no view guesses it from takes; live work is a session fact and never stored. Task L's `plan.generate` is the only caller that marks a slot | Deriving it from takes with a "pending" status (a take that has not arrived is not always a run); a store per view |
 | The harness shapes are ONE protocol file of pure zod, `src/kernel/protocol/harness.ts` | Every harness plugin and every later task reads the same shapes; the kernel folder rule keeps them free of DOM, Tauri and plugin code | A schema file per plugin; plugins importing each other's types |
 | `harness.ts` is imported by its own path and is not re-exported from the protocol barrel (`src/kernel/protocol/index.ts`) | Its names (`ScopeSchema`, `BindingSchema`, `Page` …) must not collide with the barrel's or with other parallel additions to it | Adding it to the barrel |
@@ -270,6 +315,8 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - A person-only command is `agentVisible: false` AND guarded by `personOnly` in its handler.
 - Nothing provider-specific in the harness plugins (I15, `tests/providerIsolation.test.ts`): they say "the provider", never a provider's name.
 - Every `plan.*` command has a row in `docs/handbook/command-catalog.md` with `*(plugin: production)*` (`tests/commandCatalog.test.ts`).
+- A canvas drawn from a plan is written only by the plan builder, through `upsertDerivedCanvas`; its every card and arrow comes from the plan (`canvas/build.ts`), never by hand. The same plan always gives the same graph.
+- The builder never redraws a canvas while one of its cards has a live run.
 
 ## Where it lives
 
@@ -289,6 +336,9 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | [src/plugins/production/summaries.ts](../../src/plugins/production/summaries.ts) | `PlanSummarySchema` / `planSummary`, `PlaybookSummarySchema` / `playbookSummary`. |
 | [src/plugins/production/guards.ts](../../src/plugins/production/guards.ts) | `personOnly`. |
 | [src/plugins/production/ui/](../../src/plugins/production/ui/) | The Storyboard tab: `StoryboardView.tsx` (the tab), `PlanHeader.tsx`, `AdStrip.tsx`, `FilterBar.tsx`, `SlotRow.tsx`, `TakeThumb.tsx`, `CheckChips.tsx`, `Player.tsx`, the two dialogs, `storyboard.css`; `storyboardStore.ts` (its state and reads), `derive.ts` (pure: rows, strip, counts, chips, selection, the element budget), `windowing.ts` (pure: `visibleRange`), `actions.ts` (the person's questions before a command), `feed.ts` (the plan feed). |
+| [src/plugins/production/canvas/build.ts](../../src/plugins/production/canvas/build.ts), [canvas/write.ts](../../src/plugins/production/canvas/write.ts), [canvasCommands.ts](../../src/plugins/production/canvasCommands.ts) | The canvas drawn from the plan: `buildSectionGraph`, `drawnSections`, `chosenTake`, `movedPositions`, `carryOver`, `sameDrawing` (pure); the writer `createCanvasWriter` (`buildCanvases`, `existingDrawing`); `plan.buildCanvas`, `plan.showTake`, `plan.takeChain`. |
+| [src/plugins/production/chain.ts](../../src/plugins/production/chain.ts), [ui/ChainSection.tsx](../../src/plugins/production/ui/ChainSection.tsx) | The chain of a take (`takeChain`, `TakeChainSchema`, pure) and the Inspector's "From the plan" section. |
+| [tests/planCanvas.test.ts](../../tests/planCanvas.test.ts) | The builder, a rebuild on an open and a closed canvas, BUSY, `plan.showTake`, the `derivedFrom` an agent reads, the chain, the real EL WK 41 kit when present. |
 | [src/plugins/production/surface.ts](../../src/plugins/production/surface.ts) | The `plan.storyboard` key surface and `armStoryboard` (the surface and the Storyboard's reloads). |
 | [tests/storyboard.test.ts](../../tests/storyboard.test.ts) | The rows, the strip, the windowing, the element budget, the filters and the selection moves. |
 | [src/plugins/verify/](../../src/plugins/verify/) | The verify plugin: `checks/` (the four checks and their registry), `runner.ts` (`judge`, `runBatch`), `calibrate.ts`, `repo.ts` (`broll-verify`), `model.ts`, `io.ts` (the real worker jobs), `commands.ts` (`registerCheckCommands`). |
@@ -311,6 +361,9 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **`plan.create` on the project gate.** Plans belong to a project: it answers `NOT_AVAILABLE` until one is open; `plan.playbooks` works everywhere.
 - **A Storyboard thumbnail is only a coloured box.** The card media layer never reads a file from disk as a picture: a take that is only a file (an imported kit's) shows its colour until a picture of it is stored; the player plays the file itself.
 - **A Storyboard key does nothing.** It needs a selected take (↓ selects a slot and its take), its command must be registered, and the plan must not be read-only — an imported kit refuses every mark (a refusal is a toast).
+- **A card added to a plan's canvas is refused.** The canvas is drawn from the plan (`DERIVED_CANVAS`): change the plan (`plan.patch`) and build again (`plan.buildCanvas`). Moving, renaming and data edits stay free and survive the redraw.
+- **`plan.buildCanvas` answers BUSY.** A card on that canvas has a live run — often the probe reading a file the first time the canvas opened. Build again when Processes shows the run finished; `plan.showTake` still opens a take whose card is already there.
+- **A plan's canvas has no kit uploads on it.** Kept media (an imported kit's `asset` slots and `extra` takes) is never drawn; it stays in the Storyboard.
 - **A Storyboard row has fewer takes than the plan.** A part line shows a window of four takes; ‹ › and → ← walk the rest. Every take is in the row's model.
 
 ## Terms for the glossary
@@ -341,3 +394,6 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 - **The ad to scale** — the Storyboard's strip: a lane per hook and one Body lane, a bar per timed slot as wide as its seconds, coloured by its state.
 - **Part state** — where one part of one slot stands: nothing yet, in progress, to review, picked, approved or redo.
 - **Windowing** — mounting only the rows on screen and a few around them, so a long list costs the same as a short one.
+- **Canvas drawn from a plan** — a canvas the plan builder writes whole, one per section of the plan; it refuses cards and arrows added by hand.
+- **Kept media** — an imported kit's uploads, copies and cleaned pictures (its `asset` slots and `extra` takes); never drawn on a canvas.
+- **Chain of a take** — why a take looks the way it does: its slot, prompt and model, references and start frame, the rules in force, the checks that ran and did not run, the notes.
