@@ -20,6 +20,7 @@ import type { PlanRepo } from "./repo";
 import { parseScriptText } from "./script";
 import { PlanSummarySchema, PlaybookSummarySchema, planSummary, playbookSummary } from "./summaries";
 import { personOnly } from "./guards";
+import { openProjectOf, planOf as planInProject } from "./planOf";
 
 export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
   const projectOf = (): string => {
@@ -27,11 +28,8 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
     if (!id) throw new KernelError("NOT_AVAILABLE", "Open a project first.", "Plans belong to a project: open one (project.enter), then retry.");
     return id;
   };
-  const planOf = async (planId: string): Promise<Plan> => {
-    const plan = await repo.getPlan(planId);
-    if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
-    return plan;
-  };
+  /** a plan of the OPEN project only (planOf.ts): another project's plan is NOT_FOUND */
+  const planOf = (planId: string, cctx?: { ctx?: { projectId?: string } }): Promise<Plan> => planInProject(repo, planId, openProjectOf(ctx, cctx));
 
   ctx.commands.register(
     {
@@ -72,8 +70,8 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    async ({ planId, include, offset, limit }) => {
-      const plan = await planOf(planId);
+    async ({ planId, include, offset, limit }, cctx) => {
+      const plan = await planOf(planId, cctx);
       const out: { plan: Plan; takes?: Page<Take>; marks?: Page<Mark> } = { plan };
       if (include?.includes("takes")) out.takes = pageOf(await repo.takesOf(planId), offset, limit);
       if (include?.includes("marks")) out.marks = pageOf(await repo.marksOf(planId), offset, limit);
@@ -169,6 +167,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
     },
     async ({ planId, archived }, cctx) => {
       personOnly(cctx.source, "archive a plan");
+      await planOf(planId, cctx); // the open project's own plan, or NOT_FOUND
       await repo.updatePlan(planId, (p) => (p.archived === archived ? null : { ...p, archived }));
       return { ok: true as const };
     },

@@ -7,19 +7,70 @@
  * `knowledge.rulesFor`; when that command is not there the playbook alone is
  * checked and a `KNOWLEDGE_OFF` warning says so.
  *
- * Refusals, before any check: a read-only import (`REJECTED`) and a script a
- * person has not confirmed yet (`NOT_READY`, C7). Stored edits are undoable
- * through the "plan" history provider (planHistory.ts).
+ * Refusals, before any check: a plan of another project (`NOT_FOUND`), a
+ * read-only import (`REJECTED`) and a script a person has not confirmed yet
+ * (`NOT_READY`, C7). Stored edits are undoable through the "plan" history
+ * provider (planHistory.ts).
+ *
+ * A person's yes holds against an agent (any source but ui / keyboard):
+ *   - an agent may not remove a slot a person approved work on (some part's
+ *     latest decision is a person's approval), nor change its kind, prompts,
+ *     models or words — FORBIDDEN, nothing stored;
+ *   - an agent's stored change after a person passed the plan gate puts that
+ *     gate back to waiting (requested by the agent): the person looks at the
+ *     plan again before anything more is made.
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { KnowledgeRecordSchema, ReferenceSchema, SlotSchema, type KnowledgeRecord, type Plan } from "../../kernel/protocol/harness";
+import type { CommandSource } from "../../kernel/protocol/commands";
+import { KnowledgeRecordSchema, ReferenceSchema, SlotSchema, type KnowledgeRecord, type Mark, type Plan, type Slot } from "../../kernel/protocol/harness";
 import { manifest } from "./manifest";
 import { applyOps, PlanOpSchema, renumberSlots, type PlanOp } from "./planOps";
 import { armPlanHistory, recordPlanEdit, snapshotOf } from "./planHistory";
+import { openProjectOf, planOf as planInProject } from "./planOf";
 import type { PlanRepo } from "./repo";
+import { PLAN_STAGE, latestStateMark } from "./stages";
 import { FAULT_CODES, isBlocking, validatePlan, type Fault } from "./validate";
+
+const isPerson = (source: CommandSource): boolean => source === "ui" || source === "keyboard";
+/** the refusal for an agent that would remove or rewrite a slot a person approved work on */
+export const APPROVED_WORK_MESSAGE = "A person approved work on this slot; only a person can change or remove it.";
+/** what made a person's approved work: an agent may not change these on such a slot */
+const MADE_BY = ["kind", "prompts", "models", "words"] as const;
+
+/** JSON with sorted keys: two records with the same entries compare equal whatever their key order */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "null";
+}
+
+/** the slots a person approved work on: some part's latest decision mark is a person's approval */
+export function personApprovedSlots(marks: readonly Mark[]): Set<string> {
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  for (const m of marks) {
+    const key = `${m.slotId}\u0000${m.part}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const latest = latestStateMark(marks, m.slotId, m.part);
+    if (latest?.kind === "approve" && latest.by === "person") out.add(m.slotId);
+  }
+  return out;
+}
+
+/** FORBIDDEN when the change removes a guarded slot or changes what made its approved work */
+function refuseRewrites(before: readonly Slot[], after: readonly Slot[], guarded: ReadonlySet<string>): void {
+  for (const id of guarded) {
+    const was = before.find((s) => s.id === id);
+    if (!was) continue; // the slot is already gone (an old mark): nothing to protect
+    const now = after.find((s) => s.id === id);
+    if (!now) throw new KernelError("FORBIDDEN", APPROVED_WORK_MESSAGE, `Slot ${id} would be removed. Ask the person; plan.stage shows where the plan stands.`);
+    const changed = MADE_BY.filter((f) => stable(was[f]) !== stable(now[f]));
+    if (changed.length > 0) throw new KernelError("FORBIDDEN", APPROVED_WORK_MESSAGE, `Slot ${id}: its ${changed.join(", ")} would change. Ask the person, or change another slot.`);
+  }
+}
 
 const FaultSchema = z.object({
   code: z.enum(FAULT_CODES).describe("what is wrong"),
@@ -32,14 +83,13 @@ const OutcomeSchema = z.object({
   ok: z.boolean().describe("true when no blocking fault is left; warnings do not count"),
   faults: z.array(FaultSchema).describe("EVERY fault found, blocking ones and warnings"),
   stored: z.boolean().describe("true when the proposal was stored; false when a fault stopped it (nothing was changed)"),
+  reopenedGate: z.string().optional().describe("set when this change put a passed gate back to waiting (an agent changed the plan after a person passed the plan gate): the stage id; a person passes it again"),
 });
 
 export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): () => void {
-  const planOf = async (planId: string): Promise<Plan> => {
-    const plan = await repo.getPlan(planId);
-    if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
-    return plan;
-  };
+  type Cctx = { source: CommandSource; ctx?: { projectId?: string } };
+  /** a plan of the OPEN project only (planOf.ts): another project's plan is NOT_FOUND */
+  const planOf = (planId: string, cctx: Cctx): Promise<Plan> => planInProject(repo, planId, openProjectOf(ctx, cctx));
 
   /** read-only first, then the script gate (C7) */
   const refuseIfLocked = (plan: Plan): void => {
@@ -73,14 +123,18 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
   };
 
   /** check, and store only when valid — all inside the repo's write lane, against the plan as it is NOW */
-  const checkAndStore = async (planId: string, build: (plan: Plan) => { slots: Plan["slots"]; references: Plan["references"] }) => {
-    const first = await planOf(planId);
+  const checkAndStore = async (planId: string, cctx: Cctx, build: (plan: Plan) => { slots: Plan["slots"]; references: Plan["references"] }) => {
+    const first = await planOf(planId, cctx);
     refuseIfLocked(first);
     const rules = await rulesOf(first);
-    let outcome: { ok: boolean; faults: Fault[]; stored: boolean } = { ok: false, faults: [], stored: false };
+    const person = isPerson(cctx.source);
+    // an agent may not remove or rewrite a slot a person approved work on (read before the lane: marks are their own store)
+    const guarded = person ? new Set<string>() : personApprovedSlots(await repo.marksOf(planId));
+    let outcome: { ok: boolean; faults: Fault[]; stored: boolean; reopenedGate?: string } = { ok: false, faults: [], stored: false };
     await repo.updatePlan(planId, (plan) => {
       refuseIfLocked(plan);
       const next = build(plan);
+      if (!person) refuseRewrites(plan.slots, next.slots, guarded);
       const slots = renumberSlots(next.slots);
       const verdict = judge(plan, slots, next.references, rules);
       if (!verdict.ok) {
@@ -90,8 +144,11 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       const before = snapshotOf(plan);
       const after = snapshotOf({ slots, references: next.references });
       recordPlanEdit(planId, before, after);
-      outcome = { ...verdict, stored: true };
-      return { ...plan, slots, references: next.references };
+      // an agent's change after a person passed the plan gate puts the gate back: the person looks again first
+      const reopen = !person && plan.gates[PLAN_STAGE]?.state === "passed" && stable(before) !== stable(after);
+      outcome = { ...verdict, stored: true, ...(reopen ? { reopenedGate: PLAN_STAGE } : {}) };
+      const gates = reopen ? { ...plan.gates, [PLAN_STAGE]: { state: "waiting" as const, requestedBy: "agent" as const, requestedAt: Date.now() } } : plan.gates;
+      return { ...plan, slots, references: next.references, gates };
     });
     return outcome;
   };
@@ -100,7 +157,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
     {
       name: "plan.propose",
       title: "Propose slots",
-      description: "Hand over the whole set of slots (and optionally the references) for a plan, as data. Every rule is checked first — roles, product references, end frames, prompt length and forbidden words, and that the slots rebuild the script word for word — and ALL faults are answered at once. The proposal is stored WHOLE only when no blocking fault is left; otherwise nothing changes. It replaces the plan's slots. Waits for a person to confirm the script.",
+      description: "Hand over the whole set of slots (and optionally the references) for a plan, as data. Every rule is checked first — roles, product references, end frames, prompt length and forbidden words, and that the slots rebuild the script word for word — and ALL faults are answered at once. The proposal is stored WHOLE only when no blocking fault is left; otherwise nothing changes. It replaces the plan's slots. Waits for a person to confirm the script. From an agent, a slot a person approved work on may not be removed, nor its kind, prompts, models or words changed (FORBIDDEN), and a stored change after a person passed the plan gate puts that gate back to waiting (reopenedGate) — the person passes it again.",
       params: z.object({
         planId: z.string().min(1).describe("the plan id (plan.list)"),
         slots: z.array(SlotSchema).describe("every slot of the plan, in order; each names a slot kind of the plan's playbook and the script words it covers"),
@@ -111,14 +168,14 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    ({ planId, slots, references }) => checkAndStore(planId, (plan) => ({ slots, references: references ?? plan.references })),
+    ({ planId, slots, references }, cctx) => checkAndStore(planId, cctx, (plan) => ({ slots, references: references ?? plan.references })),
   );
 
   ctx.commands.register(
     {
       name: "plan.patch",
       title: "Patch a plan",
-      description: "Change a plan's slots or references with small ops: setSlot (change some fields), addSlot (optionally after a slot), removeSlot, moveSlot (to an index), setReference (add or replace), removeReference. The result is checked like a proposal and stored only when valid. One call is one undo step (Ctrl+Z in the Storyboard). Waits for a person to confirm the script.",
+      description: "Change a plan's slots or references with small ops: setSlot (change some fields), addSlot (optionally after a slot), removeSlot, moveSlot (to an index), setReference (add or replace), removeReference. The result is checked like a proposal and stored only when valid. One call is one undo step (Ctrl+Z in the Storyboard). Waits for a person to confirm the script. The same rules for a person's yes as plan.propose: an approved slot's kind, prompts, models and words are the person's, and an agent's change after the plan gate re-opens it.",
       params: z.object({
         planId: z.string().min(1).describe("the plan id (plan.list)"),
         ops: z.array(PlanOpSchema).min(1).describe("the changes, applied in order"),
@@ -128,7 +185,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    ({ planId, ops }) => checkAndStore(planId, (plan) => applyOps(plan, ops as PlanOp[])),
+    ({ planId, ops }, cctx) => checkAndStore(planId, cctx, (plan) => applyOps(plan, ops as PlanOp[])),
   );
 
   ctx.commands.register(
@@ -142,8 +199,8 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    async ({ planId }) => {
-      const plan = await planOf(planId);
+    async ({ planId }, cctx) => {
+      const plan = await planOf(planId, cctx);
       return judge(plan, plan.slots, plan.references, await rulesOf(plan));
     },
   );

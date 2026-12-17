@@ -5,26 +5,33 @@
  * placeholder mode, else the plan's provider — the replay provider for a demo).
  *
  *   price      the spend gate asks first (risk "spend"): every slot's request
- *              is priced by `quoteFor(provider, model, { count, seconds })`
+ *              is priced by `quoteFor(provider, model, { count, seconds, kind })`
  *              and the sum names the plan, so the plan's own approvals pay
  *              first; a simulated provider's quote says so; the placeholder
- *              engine quotes 0 (nothing is sent)
- *   refusals   before the money question: a read-only plan (REJECTED), an
- *              unknown provider (NOT_FOUND), the stage rules of stages.ts
- *              (`canMake`: the script gate, the plan gate, a part whose
- *              `after` part no person approved — NOT_READY), a slot with work
- *              already running (BUSY)
+ *              engine quotes 0 (nothing is sent). The price PINS the batch
+ *              (and the transport, read at the same moment): the handler sends
+ *              exactly what was quoted, never a second preparation
+ *   refusals   before the money question: a plan of another project
+ *              (NOT_FOUND), a read-only plan (REJECTED), an unknown provider
+ *              (NOT_FOUND), the stage rules of stages.ts (`canMake`: the script
+ *              gate, the plan gate, a part whose `after` part no person
+ *              approved — NOT_READY), a slot with work already running (BUSY —
+ *              asked again in the handler's first synchronous block, where the
+ *              slots are marked live, so two dispatches never both pass)
  *   the run    ONE run per call (lane gen, "Generating"); each slot is ONE
  *              request in the kit's job queue (shared with the canvas, so the
- *              provider's queue width holds) asking for `count` takes; the
- *              slots are marked live for the Storyboard while their request
- *              runs (liveSlots.ts)
+ *              provider's queue width holds) asking for `count` takes, keyed
+ *              `plan:<plan>:<slot>:<part>:<run>:<first take>` (a retry is a new
+ *              request); the slots are marked live for the Storyboard while
+ *              their request runs (liveSlots.ts)
  *   a take     each delivered item: the bytes stored once (an image through
  *              `storePicture`, a clip through `storeGeneratedVideo` with its
  *              proven poster kept in `settings.posterKey`), a copy on disk for
  *              the workers (desktop app only), and what made it — prompt,
  *              model, settings, references used, cost, run, request key,
- *              provider; an item the provider refused is a `failed` take
+ *              provider; an item the provider refused is a `failed` take, and
+ *              a request that failed as a whole leaves a `failed` take for
+ *              every take it asked for (its error in `settings.error`)
  *   checks     the new takes go to `plan.runChecks` when the run ends
  *
  * The handler answers at once with the run id; the takes arrive as the run
@@ -49,6 +56,7 @@ import { errorParts, isCancellation, type GenBatchItem, type GenBatchOutcome, ty
 import { storePicture } from "../../media/pictures";
 import { isTauri } from "../../platform/platform";
 import { clearLive, liveSlotsOf, markLive } from "./liveSlots";
+import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { canMake, latestStateMark, partStateOf } from "./stages";
 import { registerRunChecksCommand } from "./checksBridge";
@@ -80,6 +88,10 @@ interface Prepared {
   kind: "image" | "video";
   providerId: string;
   provider: GenerationProvider;
+  /** the transport the requests go through, resolved at the SAME moment as the price (placeholder mode or the provider) */
+  transport: GenTransport;
+  /** the engine was in placeholder mode when this was priced: nothing is sent */
+  placeholder: boolean;
   aspect: Aspect;
   requests: SlotRequest[];
   /** the sum the spend gate holds */
@@ -150,15 +162,9 @@ async function writeDiskCopy(takeId: string, blob: Blob, kind: "image" | "video"
 }
 
 export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): void {
-  const planOf = async (planId: string): Promise<Plan> => {
-    const plan = await repo.getPlan(planId);
-    if (!plan) throw new KernelError("NOT_FOUND", `No plan "${planId}".`, "plan.list lists the plans of the open project.");
-    return plan;
-  };
-
   /** Everything a call needs, checked: the refusals come here, so the price refuses exactly what the handler would. */
-  const prepare = async ({ planId, part, slotIds, count }: GenerateParams): Promise<Prepared> => {
-    const plan = await planOf(planId);
+  const prepare = async ({ planId, part, slotIds, count }: GenerateParams, projectId: string | null): Promise<Prepared> => {
+    const plan = await planOf(repo, planId, projectId); // the OPEN project's plan only: another project's budget never pays
     if (plan.readOnly) throw new KernelError("REJECTED", "This plan is read-only (an imported kit): nothing is made for it.", "Start a new plan (plan.create) to make an ad; an imported kit is only shown.");
     const kind = KIND_OF_PART[part];
     if (!kind) throw new KernelError("BAD_PARAMS", `Nothing is generated for the part "${part}".`, "An extra is a file kept from a kit (an upload, a 4K copy); generate an image, frame, end, video or line.");
@@ -204,10 +210,17 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
 
     const aspect = pb.format.aspect as Aspect;
     if (!(aspect in ASPECT_RENDER)) throw new KernelError("BAD_PARAMS", `The playbook's format ${pb.format.aspect} is not an aspect the generators make.`, `They make: ${Object.keys(ASPECT_RENDER).join(", ")}.`);
-    const priceOf: PriceOf =
-      getEngineMode() === "placeholder"
-        ? (_model, n) => ({ amount: 0, unit: "credits", items: `${n} ${kind}${n === 1 ? "" : "s"} (placeholder engine: nothing is sent)`, simulated: true })
-        : (model, n, seconds) => quoteFor(providerId, model, { count: n, kind, ...(seconds !== undefined ? { seconds } : {}) });
+    // the engine mode, the transport and the price are read at ONE moment: what is quoted is what is sent
+    let transport: GenTransport;
+    try {
+      transport = transportFor(providerId);
+    } catch (e) {
+      throw new KernelError("NOT_CONFIGURED", e instanceof Error ? e.message : String(e), `The plan's provider "${providerId}" has no transport — is its plugin on (Settings → Plugins)?`);
+    }
+    const placeholder = getEngineMode() === "placeholder";
+    const priceOf: PriceOf = placeholder
+      ? (_model, n) => ({ amount: 0, unit: "credits", items: `${n} ${kind}${n === 1 ? "" : "s"} (placeholder engine: nothing is sent)`, simulated: true })
+      : (model, n, seconds) => quoteFor(providerId, model, { count: n, kind, ...(seconds !== undefined ? { seconds } : {}) });
     const requests: SlotRequest[] = [];
     for (const slot of chosen) {
       const spec = partSpecOf(pb, slot.kind, part)!;
@@ -236,11 +249,15 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
         quote: priceOf(model, n, durationSec),
       });
     }
-    return { plan, part, kind, providerId, provider, aspect, requests, quote: sumOf(requests, priceOf, planId) };
+    return { plan, part, kind, providerId, provider, transport, placeholder, aspect, requests, quote: sumOf(requests, priceOf, planId) };
   };
 
-  /** the transport request of one slot: ONE request for `count` takes, its key naming the plan, the slot, the part and the first take */
-  const batchOf = (p: Prepared, r: SlotRequest): GenBatchRequest => {
+  /** a request's key — the provider's idempotency key: the plan, the slot, the part, the RUN and the first take. The run is
+   *  in it so a retry after a failed request is a NEW request (the same key would hand the same failed job back). */
+  const keyOf = (p: Prepared, r: SlotRequest, runId: string): string => `plan:${p.plan.id}:${r.slot.id}:${p.part}:${runId}:${r.firstN}`;
+
+  /** the transport request of one slot: ONE request for `count` takes */
+  const batchOf = (p: Prepared, r: SlotRequest, runId: string): GenBatchRequest => {
     const { w, h } = ASPECT_RENDER[p.aspect];
     const common = {
       prompt: r.prompt,
@@ -251,7 +268,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
       seed: Date.now() % 100000,
       priority: "normal" as const,
       refs: r.refs,
-      requestKey: `plan:${p.plan.id}:${r.slot.id}:${p.part}:${r.firstN}`,
+      requestKey: keyOf(p, r, runId),
       extras: { replay: { item: r.slot.id, part: p.part } },
     };
     if (p.kind === "image") return { kind: "image", count: r.count, req: common };
@@ -262,7 +279,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
   const takeOf = async (p: Prepared, r: SlotRequest, item: GenBatchItem, i: number, runId: string): Promise<Take> => {
     const id = newId("take");
     const n = r.firstN + i;
-    const settings: Record<string, unknown> = { aspect: p.aspect, ...(r.durationSec !== undefined ? { seconds: r.durationSec } : {}), count: r.count, provider: p.providerId, ...(getEngineMode() === "placeholder" ? { engine: "placeholder" } : {}) };
+    const settings: Record<string, unknown> = { aspect: p.aspect, ...(r.durationSec !== undefined ? { seconds: r.durationSec } : {}), count: r.count, provider: p.providerId, ...(p.placeholder ? { engine: "placeholder" } : {}) };
     const base = {
       id,
       planId: p.plan.id,
@@ -275,7 +292,7 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
       refsUsed: [...r.refsUsed],
       cost: { amount: r.quote.amount === null ? null : r.quote.amount / r.count, unit: "credits" as const, simulated: r.quote.simulated === true },
       runId,
-      requestKey: `plan:${p.plan.id}:${r.slot.id}:${p.part}:${r.firstN}`,
+      requestKey: keyOf(p, r, runId),
       source: p.provider.simulated === true ? ("replay" as const) : ("provider" as const),
       createdAt: Date.now(),
     };
@@ -321,29 +338,40 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
   };
 
   /** the run's work, after the handler answered: one queued job per slot, the takes stored as each request ends, then the checks */
-  const work = async (p: Prepared, transport: GenTransport, run: RunHandle): Promise<void> => {
+  const work = async (p: Prepared, run: RunHandle): Promise<void> => {
     const made: string[] = [];
     const failures: string[] = [];
     let ended = 0;
     await Promise.all(
       p.requests.map(async (r) => {
         try {
-          const outcome = await submitJob<GenBatchOutcome>({
-            label: `plan ${p.part} ×${r.count} ${r.slot.id}`,
-            signal: run.signal,
-            ctx: { runId: run.runId, pluginId: ctx.id },
-            onPhase: (phase) => {
-              if (phase === "generating") run.started();
-            },
-            onProgress: (_pct, note) => run.progress(undefined, note ? `${r.slot.id}: ${note}` : undefined),
-            run: (jctx) => batchVia(transport, batchOf(p, r), { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx }),
-          });
+          let outcome: GenBatchOutcome;
+          let whole: string | null = null;
+          try {
+            outcome = await submitJob<GenBatchOutcome>({
+              label: `plan ${p.part} ×${r.count} ${r.slot.id}`,
+              signal: run.signal,
+              ctx: { runId: run.runId, pluginId: ctx.id },
+              onPhase: (phase) => {
+                if (phase === "generating") run.started();
+              },
+              onProgress: (_pct, note) => run.progress(undefined, note ? `${r.slot.id}: ${note}` : undefined),
+              run: (jctx) => batchVia(p.transport, batchOf(p, r, run.runId), { signal: jctx.signal, progress: jctx.progress, ctx: jctx.ctx }),
+            });
+          } catch (e) {
+            if (isCancellation(e) || run.signal.aborted) return; // a cancel is calm: nothing made, nothing failed
+            // the WHOLE request failed: every take it asked for is a failed take with the provider's words — the
+            // Storyboard shows it, and the next request's numbering moves on (its key names its own run anyway)
+            whole = errorParts(e).message;
+            outcome = { items: Array.from({ length: r.count }, () => ({ ok: false as const, error: whole! })) };
+          }
           const takes: Take[] = [];
           for (const [i, item] of outcome.items.entries()) takes.push(await takeOf(p, r, item, i, run.runId));
           await repo.putTakes(takes);
+          if (whole !== null) failures.push(`${r.slot.id}: ${whole}`);
           for (const t of takes) {
             if (t.status === "arrived") made.push(t.id);
-            else failures.push(`${r.slot.id} take ${t.n}: ${String(t.settings.error)}`);
+            else if (whole === null) failures.push(`${r.slot.id} take ${t.n}: ${String(t.settings.error)}`);
           }
         } catch (e) {
           if (!isCancellation(e) && !run.signal.aborted) failures.push(`${r.slot.id}: ${errorParts(e).message}`);
@@ -370,6 +398,9 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
     if (failures.length > 0) ctx.log.warn(`plan ${p.plan.id}: ${failures.length} ${p.part} take${failures.length === 1 ? "" : "s"} could not be made`, failures.join("\n"));
     run.done();
   };
+
+  /** the batch each dispatch's price prepared, keyed by its params object (the bus hands the SAME object to the price and the handler) */
+  const quoted = new WeakMap<object, Prepared>();
 
   const QuoteSchema = z.object({
     amount: z.number().nullable().describe("credits; null = the price is not known"),
@@ -401,21 +432,34 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
       availableWhen: "projectOpen",
       agentVisible: true,
       risk: "spend",
-      price: async (params) => (await prepare(params)).quote,
+      // the spend gate's price pins the batch: the handler sends exactly what was quoted (a re-price after a person's
+      // yes pins the newer one) — never a second prepare() whose slots may have grown in between
+      price: async (params, pctx) => {
+        const p = await prepare(params, openProjectOf(ctx, { ctx: { ...(pctx.projectId ? { projectId: pctx.projectId } : {}) } }));
+        quoted.set(params, p);
+        return p.quote;
+      },
     },
-    async (params) => {
-      const p = await prepare(params);
-      let transport: GenTransport;
-      try {
-        transport = transportFor(p.providerId);
-      } catch (e) {
-        throw new KernelError("NOT_CONFIGURED", e instanceof Error ? e.message : String(e), `The plan's provider "${p.providerId}" has no transport — is its plugin on (Settings → Plugins)?`);
-      }
-      const total = p.requests.reduce((n, r) => n + r.count, 0);
-      const run = ctx.runs.start("plan.generate", `Make ${total} ${p.part}${total === 1 ? "" : "s"} · ${p.plan.title}`, { lane: "gen", verb: "Generating" });
+    (params) => {
+      const p = quoted.get(params);
+      quoted.delete(params);
+      if (!p) throw new KernelError("INTERNAL", "plan.generate ran without the price the spend gate made: nothing was sent.", "Dispatch it again; the bus prices every paid command before it runs.");
       const slotIds = p.requests.map((r) => r.slot.id);
+      // ONE synchronous block, before anything awaits: the live slots read again and these marked live — two dispatches
+      // for the same slots can both pass the price, but only the first gets past here (NFR-SAFE-02)
+      const live = liveSlotsOf(p.plan.id);
+      const busy = slotIds.filter((id) => live.has(id));
+      if (busy.length > 0) throw new KernelError("BUSY", `Slot ${busy.join(", ")} is being made right now.`, "Wait for its run to end (Processes), then ask again.");
       markLive(p.plan.id, slotIds);
-      void work(p, transport, run)
+      const total = p.requests.reduce((n, r) => n + r.count, 0);
+      let run: RunHandle;
+      try {
+        run = ctx.runs.start("plan.generate", `Make ${total} ${p.part}${total === 1 ? "" : "s"} · ${p.plan.title}`, { lane: "gen", verb: "Generating" });
+      } catch (e) {
+        clearLive(p.plan.id, slotIds);
+        throw e;
+      }
+      void work(p, run)
         .catch((e: unknown) => run.fail(e))
         .finally(() => clearLive(p.plan.id, slotIds));
       return { runId: run.runId, slots: p.requests.length, slotIds, quote: p.quote };

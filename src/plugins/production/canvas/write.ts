@@ -27,6 +27,7 @@ import { upsertDerivedCanvas } from "../../../state/controller";
 import { migrateDoc } from "../../../storage/migrations";
 import { getStorage } from "../../../storage/storage";
 import { SCHEMA_VERSION, type CanvasDoc, type CanvasMeta } from "../../../types";
+import { planOf as planInProject } from "../planOf";
 import type { PlanRepo } from "../repo";
 import { buildSectionGraph, carryOver, drawnSections, movedPositions, sameDrawing, sectionLabel } from "./build";
 
@@ -88,11 +89,8 @@ export function createCanvasWriter(deps: CanvasWriterDeps) {
     return next;
   };
 
-  const planOf = async (planId: string): Promise<Plan> => {
-    const plan = await deps.repo.getPlan(planId);
-    if (!plan || plan.projectId !== deps.project()) throw new KernelError("NOT_FOUND", `No plan "${planId}" in the open project.`, "plan.list lists the plans of the open project.");
-    return plan;
-  };
+  /** a plan of the OPEN project only (the shared rule of planOf.ts) */
+  const planOf = (planId: string): Promise<Plan> => planInProject(deps.repo, planId, deps.project());
 
   /** the canvas a section is drawn on: the one the plan recorded, else one whose derivedFrom names this plan and section */
   const metaOf = (plan: Plan, section: string, metas: readonly CanvasMeta[]): CanvasMeta | undefined => {

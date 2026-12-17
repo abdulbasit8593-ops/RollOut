@@ -27,6 +27,8 @@ import { cutList } from "../src/plugins/production/cut";
 import { useReplayFs, type ReplayFs } from "../src/plugins/replay/provider";
 import { setEngineMode } from "../src/plugins/gen-kit/engine";
 import { getStorage } from "../src/storage/storage";
+import { clearLive, liveSlotsOf, markLive } from "../src/plugins/production/liveSlots";
+import { buildRows, hasPicture } from "../src/plugins/production/ui/derive";
 
 let seq = 0;
 const PROJECT = "proj_gen";
@@ -153,7 +155,7 @@ async function world(plan: Plan, o: { takes?: Take[]; marks?: Mark[]; creditsPer
 
   const call = (name: string, params: unknown, source: "ui" | "agent" | "keyboard" = "agent") => bus.dispatch(name, params, { source });
   const takes = async () => ((await call("plan.get", { planId: plan.id, include: ["takes"] })) as { value: { takes: Page<Take> } }).value.takes.items;
-  return { bus, runs, fs, call, takes };
+  return { bus, runs, fs, call, takes, settings, root };
 }
 
 const ok = (r: { ok: boolean; value?: unknown }) => {
@@ -187,7 +189,7 @@ describe("plan.generate: the plan makes its own takes", () => {
         refsUsed: ["R1"],
         cost: { amount: 2, unit: "credits", simulated: true },
         runId: out.runId,
-        requestKey: `plan:${plan.id}:B-001:frame:1`,
+        requestKey: `plan:${plan.id}:B-001:frame:${String(out.runId)}:1`, // the run is in the key: a retry is a new request
         source: "replay",
       });
       expect(t.handle).toEqual({ src: "blob", key: `take:${t.id}` });
@@ -262,6 +264,89 @@ describe("plan.generate: the plan makes its own takes", () => {
     ok(await w.call("plan.approve", { takeId: f.id }, "ui"));
     expect(await w.call("plan.generate", { planId: plan.id, part: "video", slotIds: ["B-001"] }, "agent")).toMatchObject({ ok: false, error: { code: "NEEDS_APPROVAL" } });
     expect(w.fs.reads).toEqual([]);
+  });
+
+  it("FR-PAY-03: the batch sent equals the batch quoted", async () => {
+    const base = seedPlan();
+    const plan = PlanSchema.parse({ ...base, slots: [...base.slots, slot("B-002", "H1", 2, { prompts: { frame: "A cat on a chair." } })] });
+    const w = await world(plan, { creditsPerImage: 2 });
+    ok(await w.call("spend.approve", { amount: 10, planId: plan.id }, "ui"));
+    // B-002 is being made by another run when the price is asked, so the quote is B-001's alone; that run ends between
+    // the price and the handler (the gate's last step announces the dispatch) — B-002 now needs work, but was never priced
+    markLive(plan.id, ["B-002"]);
+    w.bus.setHooks({
+      emit: (name, payload) => {
+        if (name === "command.dispatched" && (payload as { name?: string }).name === "plan.generate") clearLive(plan.id, ["B-002"]);
+      },
+    });
+    const out = ok(await w.call("plan.generate", { planId: plan.id, part: "frame", count: 1 }, "agent"));
+    expect(out).toMatchObject({ slots: 1, slotIds: ["B-001"], quote: { amount: 2 } });
+    await vi.waitFor(() => expect(w.runs.getRuns().recent.find((r) => r.runId === out.runId)?.status).toBe("done"), { timeout: 5000 });
+    const made = (await w.takes()).filter((t) => t.part === "frame");
+    expect(made.map((t) => t.slotId)).toEqual(["B-001"]); // exactly the quoted batch: nothing for B-002
+    expect(w.fs.reads).toHaveLength(1);
+    expect(ok(await w.call("spend.list", { planId: plan.id }, "agent"))).toMatchObject({ used: 2, held: 0 });
+
+    // priced in placeholder mode (0, nothing is sent), the engine switched before the handler: still nothing is sent
+    setEngineMode("placeholder");
+    w.bus.setHooks({
+      emit: (name, payload) => {
+        if (name === "command.dispatched" && (payload as { name?: string }).name === "plan.generate") setEngineMode("flow");
+      },
+    });
+    const free = ok(await w.call("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-002"], count: 1 }, "agent"));
+    expect(free).toMatchObject({ slotIds: ["B-002"], quote: { amount: 0, simulated: true } });
+    await vi.waitFor(() => expect(w.runs.getRuns().recent.find((r) => r.runId === free.runId)?.status).toBe("done"), { timeout: 5000 });
+    const b2 = (await w.takes()).find((t) => t.slotId === "B-002" && t.part === "frame")!;
+    expect(b2).toMatchObject({ status: "arrived", settings: { engine: "placeholder" }, cost: { amount: 0 } }); // the painter it was priced for
+    expect(w.fs.reads).toHaveLength(1); // the replay provider was not asked again
+    expect(ok(await w.call("spend.list", { planId: plan.id }, "agent"))).toMatchObject({ used: 2 });
+  });
+
+  it("NFR-SAFE-02: a second plan.generate for the same slots answers BUSY", async () => {
+    const plan = seedPlan();
+    const w = await world(plan, { creditsPerImage: 0 });
+    const [a, b] = await Promise.all([
+      w.call("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-001"], count: 1 }, "agent"),
+      w.call("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-001"], count: 1 }, "agent"),
+    ]);
+    const answers = [a, b];
+    expect(answers.filter((r) => r.ok)).toHaveLength(1);
+    const busy = answers.find((r) => !r.ok);
+    expect(busy).toMatchObject({ ok: false, error: { code: "BUSY", message: "Slot B-001 is being made right now." } });
+    const made = answers.find((r) => r.ok)!.value as { runId: string };
+    await vi.waitFor(() => expect(w.runs.getRuns().recent.find((r) => r.runId === made.runId)?.status).toBe("done"), { timeout: 5000 });
+    expect((await w.takes()).filter((t) => t.part === "frame")).toHaveLength(1); // one request, one take
+    expect(w.runs.getRuns().recent.filter((r) => r.kind === "plan.generate")).toHaveLength(1);
+    expect(liveSlotsOf(plan.id).size).toBe(0); // and the slot is free again
+  });
+
+  it("FR-GEN-07: a failed request leaves a failed take and a retry gets a new request key", async () => {
+    const plan = seedPlan();
+    const w = await world(plan, { creditsPerImage: 0 });
+    await w.settings.set("replay", "sourcePath", "/kits/nowhere"); // the provider cannot answer: the WHOLE request fails
+    const first = ok(await w.call("plan.generate", { planId: plan.id, part: "frame", slotIds: ["B-001"], count: 1 }, "agent"));
+    await vi.waitFor(() => expect(w.runs.getRuns().recent.find((r) => r.runId === first.runId)?.status).toBe("failed"), { timeout: 5000 });
+    const failed = (await w.takes()).filter((t) => t.part === "frame");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ status: "failed", n: 1, slotId: "B-001", runId: first.runId, requestKey: `plan:${plan.id}:B-001:frame:${String(first.runId)}:1` });
+    expect(String(failed[0]!.settings.error)).toContain("media.json");
+    // the Storyboard shows it: a failed take of the part (a box that says "failed"), and the slot still needs work
+    const row = buildRows(PlanSchema.parse(plan), failed, [], null).flatMap((g) => g.rows).find((r) => r.id === "B-001")!;
+    const cell = row.parts.find((p) => p.part === "frame")!.takes[0]!;
+    expect(cell.take.status).toBe("failed");
+    expect(hasPicture(cell)).toBe(false);
+    expect(row.parts.find((p) => p.part === "frame")!.state).toBe("nothing");
+
+    // the provider is back: the retry is a NEW request (its key names its own run), and the numbering moved on
+    await w.settings.set("replay", "sourcePath", w.root);
+    const second = ok(await w.call("plan.generate", { planId: plan.id, part: "frame", count: 1 }, "agent"));
+    expect(second.slotIds).toEqual(["B-001"]); // the default choice picks a slot whose only takes failed
+    await vi.waitFor(() => expect(w.runs.getRuns().recent.find((r) => r.runId === second.runId)?.status).toBe("done"), { timeout: 5000 });
+    const retried = (await w.takes()).filter((t) => t.part === "frame" && t.status === "arrived");
+    expect(retried).toHaveLength(1);
+    expect(retried[0]).toMatchObject({ n: 2, requestKey: `plan:${plan.id}:B-001:frame:${String(second.runId)}:2` });
+    expect(retried[0]!.requestKey).not.toBe(failed[0]!.requestKey);
   });
 });
 

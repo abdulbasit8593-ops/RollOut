@@ -22,6 +22,7 @@ import { canvasIndex } from "../../state/canvasIndex";
 import { drawsTake, isKeptMedia } from "./canvas/build";
 import { createCanvasWriter, KEPT_MEDIA_MESSAGE } from "./canvas/write";
 import { TakeChainSchema, takeChain } from "./chain";
+import { locateTake, openProjectOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { stageOfPart } from "./stages";
 
@@ -44,22 +45,8 @@ export function registerCanvasCommands(ctx: PluginContext, repo: PlanRepo): void
     activeRuns: () => ctx.kernel.getRuns().active,
   });
 
-  const projectOf = (): string => {
-    const id = ctx.project.current();
-    if (!id) throw new KernelError("NOT_AVAILABLE", "Open a project first.", "Plans belong to a project: open one (project.enter), then retry.");
-    return id;
-  };
-  /** the plan, slot and take a takeId names (searched in the open project's plans) */
-  const locate = async (takeId: string): Promise<{ plan: Plan; slot: Slot; take: Take }> => {
-    for (const plan of await repo.listPlans(projectOf())) {
-      const take = (await repo.takesOf(plan.id)).find((t) => t.id === takeId);
-      if (!take) continue;
-      const slot = plan.slots.find((s) => s.id === take.slotId);
-      if (!slot) throw new KernelError("NOT_FOUND", `The take "${takeId}" names slot "${take.slotId}", which the plan no longer has.`, "plan.get shows the plan's slots.");
-      return { plan, slot, take };
-    }
-    throw new KernelError("NOT_FOUND", `No take "${takeId}" in the open project's plans.`, "plan.get { include: [\"takes\"] } lists a plan's takes.");
-  };
+  /** the plan, slot and take a takeId names (searched in the open project's plans only — planOf.ts) */
+  const locate = (takeId: string, cctx: { ctx?: { projectId?: string } }): Promise<{ plan: Plan; slot: Slot; take: Take }> => locateTake(repo, takeId, openProjectOf(ctx, cctx));
   /** a command's answer, or its refusal re-thrown with the same code */
   const must = (r: CommandResult): unknown => {
     if (!r.ok) throw new KernelError(r.error.code, r.error.message, r.error.detail);
@@ -99,8 +86,8 @@ export function registerCanvasCommands(ctx: PluginContext, repo: PlanRepo): void
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    async ({ takeId }) => {
-      const { plan, slot, take } = await locate(takeId);
+    async ({ takeId }, cctx) => {
+      const { plan, slot, take } = await locate(takeId, cctx);
       if (isKeptMedia(plan, slot, take)) throw new KernelError("REJECTED", KEPT_MEDIA_MESSAGE, "plan.takeChain says what made it; the Storyboard shows it.");
       if (!drawsTake(plan, take)) throw new KernelError("REJECTED", `The take ${take.id} has no file (${take.status}): it is not drawn on the canvas.`, "plan.takeChain says what made it; the Storyboard shows it.");
       let canvasId: string;
@@ -169,8 +156,8 @@ export function registerCanvasCommands(ctx: PluginContext, repo: PlanRepo): void
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    async ({ takeId }) => {
-      const { plan, slot, take } = await locate(takeId);
+    async ({ takeId }, cctx) => {
+      const { plan, slot, take } = await locate(takeId, cctx);
       const [takes, marks, verdicts, known, rules] = await Promise.all([repo.takesOf(plan.id), repo.marksOf(plan.id), verdictsOf(plan.id, take.id), checksKnown(), rulesFor(plan, slot, take)]);
       const unavailable: string[] = [];
       if (rules === null) unavailable.push("rules: the knowledge plugin is off or did not answer (knowledge.rulesFor)");

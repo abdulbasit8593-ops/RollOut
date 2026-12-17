@@ -68,15 +68,17 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | `plan.confirmScript` | `planId` | a person only | confirms the script and passes the brief gate |
 | `plan.stage` | `planId` | agents too | the current stage, every gate, blockers, trust and the part-state counts |
 | `plan.briefing` | `planId?`, `stage?` | agents too | the agent's briefing (also the agent tool `briefing`) |
-| `plan.propose` | `planId`, `slots`, `references?` | agents too | replaces the plan's slots (and references) with a whole proposal; checked first, stored only when valid; returns `{ ok, faults, stored }` |
+| `plan.propose` | `planId`, `slots`, `references?` | agents too | replaces the plan's slots (and references) with a whole proposal; checked first, stored only when valid; returns `{ ok, faults, stored, reopenedGate? }` — an agent's stored change after the plan gate puts that gate back to waiting, and an agent may not remove or rewrite a slot a person approved work on (`FORBIDDEN`) |
 | `plan.validate` | `planId` | agents too | checks the stored slots and answers every fault; changes nothing |
-| `plan.patch` | `planId`, `ops` | agents too | small edits (`setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`), checked like a proposal; one undo step |
+| `plan.patch` | `planId`, `ops` | agents too | small edits (`setSlot`, `addSlot`, `removeSlot`, `moveSlot`, `setReference`, `removeReference`), checked like a proposal (the same person's-yes rules); one undo step |
 | `plan.generate` | `planId`, `part`, `slotIds?`, `count?` | agents too, inside an approved amount (`risk: "spend"`) | makes takes of one part through the plan's provider: one request per slot, every take stored with what made it, then checked; answers at once `{ runId, slots, slotIds, quote }` |
 | `plan.runChecks` | `planId`, `takeIds?` | agents too | sends the takes that have a disk copy to the checks the playbook names (`check.run`); answers `{ queued, runIds, subjects, note? }` |
 | `plan.cut` | `planId`, `name?` | agents too | the first cut on a new Studio timeline, after the videos gate; answers `{ sequenceId, clips, skipped }` |
 | `plan.buildCanvas` | `planId`, `section?` | agents too | draws the plan on canvases, one per section with slots to draw (or only `section`); returns `{ canvases: [{ section, name, canvasId, nodes, edges, created, redrawn }], skipped }`; `BUSY` while a card on the canvas has a live run |
 | `plan.showTake` | `takeId` | agents too (the Storyboard's G key) | draws the take's section again, opens that canvas and reveals the take's card; kept media and a take with no file are refused (`REJECTED`); returns `{ canvasId, nodeId }` |
 | `plan.takeChain` | `takeId` | agents too | the chain of a take (below); `unavailable` says what could not be read |
+
+Every command that names a plan or a take reaches only the OPEN project's (`planOf.ts`: `planOf`, `locateTake`); another project's answers `NOT_FOUND` "No plan … in this project.", as if it did not exist.
 
 ## How it works
 
@@ -164,27 +166,33 @@ A **kit** is the folder of a finished ad in the project standard `project/1` (a 
 
 ```text
 plan.generate { planId, part: "video" }
-  1. the price, before anything (the spend gate): per slot quoteFor(provider, model, { count, seconds }),
+  1. the price, before anything (the spend gate): per slot quoteFor(provider, model, { count, seconds, kind }),
      summed, naming the plan; a simulated provider's quote says simulated; the placeholder engine quotes 0
-     → no approval that covers it: NEEDS_APPROVAL for an agent, the "Approve spending" popup for a person
+     → no approval that covers it: NEEDS_APPROVAL for an agent, the "Approve spending" popup for a person.
+     The price PINS what it prepared — the slots, the counts, the transport and the engine mode, read at one
+     moment — and the handler sends exactly that batch
   2. the refusals, which the price asks first too (so a refusal never reads as a money question):
-     read-only → REJECTED · unknown provider → NOT_FOUND · canMake (stages.ts) → NOT_READY ("Waiting for a
-     person to confirm the script …", the plan gate, "No video from a frame a person has not approved
-     (slot B-004).") · a slot already being made → BUSY
-  3. ONE run "Make <n> <part>s · <plan>" (lane gen, "Generating"); the slots marked live; answer { runId, … }
+     another project's plan → NOT_FOUND · read-only → REJECTED · unknown provider → NOT_FOUND · canMake
+     (stages.ts) → NOT_READY ("Waiting for a person to confirm the script …", the plan gate, "No video from
+     a frame a person has not approved (slot B-004).") · a slot already being made → BUSY
+  3. the handler, in ONE synchronous block: the live slots read again (a second dispatch for the same slots
+     → BUSY, its hold released) and these marked live; ONE run "Make <n> <part>s · <plan>" (lane gen,
+     "Generating"); answer { runId, … }
   4. per slot ONE request, a job in the kit's queue (shared with the canvas): the slot's prompt for the part,
      its model (the slot's, else the playbook's, else the provider's default), the playbook's aspect, a clip's
      length (the slot's seconds rounded UP to the model's lengths), count takes, the request key
-     plan:<planId>:<slotId>:<part>:<n>, extras { replay: { item: slotId, part } }; a video starts from the
-     slot's APPROVED start frame (and end frame) and sends no ingredients — the canvas generator's rule —
-     a picture takes the slot's references
+     plan:<planId>:<slotId>:<part>:<runId>:<n> (a retry is a new request), extras { replay: { item: slotId,
+     part } }; a video starts from the slot's APPROVED start frame (and end frame) and sends no ingredients —
+     the canvas generator's rule — a picture takes the slot's references
   5. each item → a take: the bytes stored ONCE (a picture through storePicture under take:<takeId>, a clip
      through storeGeneratedVideo with its proven poster in settings.posterKey), a disk copy for the workers
-     (desktop app only), and what made it; a refused item is a failed take with the provider's words
+     (desktop app only), and what made it; a refused item is a failed take with the provider's words, and a
+     request that failed as a whole leaves a failed take for every take it asked for (its error in
+     settings.error) — the Storyboard shows a "failed" box
   6. the run ends: the new takes go to plan.runChecks; nothing made at all = the run fails
 ```
 
-Without `slotIds` it makes the slots that need the part — none made yet, or sent back — and that may be made now; with `slotIds` every named slot must pass the rules, or nothing is made. A take records `prompt`, `model`, `settings` (`aspect`, `seconds` for a clip, `count`, `provider`, `posterKey`, `engine: "placeholder"` on the placeholder engine, `error` on a failed take), `refsUsed` (the reference ids sent, or the start / end frame takes a clip was made from), `cost` (its share of the request's quote, `simulated`), `runId`, `requestKey`, `provider` (`{ id, mediaId }`), `source` (`replay` for a simulated provider, else `provider`), `width`, `height` and a clip's `durationSec`. Takes are numbered per slot and part, oldest first.
+Without `slotIds` it makes the slots that need the part — none made yet (a failed take is none), or sent back — and that may be made now; with `slotIds` every named slot must pass the rules, or nothing is made. A take records `prompt`, `model`, `settings` (`aspect`, `seconds` for a clip, `count`, `provider`, `posterKey`, `engine: "placeholder"` on the placeholder engine, `error` on a failed take), `refsUsed` (the reference ids sent, or the start / end frame takes a clip was made from), `cost` (its share of the request's quote, `simulated`), `runId`, `requestKey`, `provider` (`{ id, mediaId }`), `source` (`replay` for a simulated provider, else `provider`), `width`, `height` and a clip's `durationSec`. Takes are numbered per slot and part, oldest first.
 
 ### Checks on arrival
 
@@ -361,7 +369,10 @@ The Inspector's **From the plan** section (`ui/ChainSection.tsx`) shows it for a
 | Without `slotIds` it makes the slots that need the part (none made, or sent back) and may be made now; with `slotIds` all of them must pass, or nothing is made | An agent's "make the frames" does the obvious work; an explicit list is a promise, priced whole | Refusing the whole call for one slot not ready; making a different list than the one priced |
 | A take keeps its own share of the request's quote as its `cost` | The take is the unit a person reviews; the shares add up to what the spend book recorded | A cost on the run only |
 | A take's bytes are stored once in the blob store, plus one disk copy under `<appData>/production/takes/` in the desktop app | The Storyboard shows stored pictures; the Python worker that checks a take reads files — the one documented second copy | Checking from the blob store; no checks for generated takes |
-| An item the provider refused is a `failed` take with its words; a request that failed whole makes no take | A refused tile is an attempt a person may want to see; a network failure is the run's, not a take's | Dropping refusals; a failed take per requested take on a network error |
+| An item the provider refused is a `failed` take with its words; a request that failed as a whole leaves a `failed` take for each take it asked for, and the request key names the run | A refused tile is an attempt a person may want to see; a whole failure must show in the Storyboard and move the numbering, and a key without the run made every retry get the same failed job back from the provider | Dropping refusals; storing nothing for a whole failure; the take number alone in the key |
+| The price pins the batch, and the handler re-checks the live slots and marks its own in one synchronous block | What is sent equals what was quoted (FR-PAY-03), and two dispatches for the same slots never both run (NFR-SAFE-02) | Preparing again in the handler; a lock around the whole command |
+| Every command that names a plan or a take reaches only the open project's (`planOf.ts`) | One project's agent must never touch, or spend for, another project's plans | Checking only the plan list; a separate refusal code that confirms the plan exists |
+| An agent's stored plan edit after the plan gate puts the gate back to waiting; an agent may not remove or rewrite (kind, prompts, models, words) a slot a person approved work on | A person's yes is about what they saw: new work needs their look, and approved work stays theirs | Freezing every approved slot; letting the yes cover later edits |
 | The checks run when the run ends, through `plan.runChecks` → `check.run`, grouped by the checks the playbook names per part | Every arriving take is judged with exactly the checks its part lists; plugins talk only through commands | Running every check on everything; importing the verify plugin |
 | The first cut takes the approved take of each timed slot's last part, in script order with the hooks first, each as long as its words | The cut follows the script's timing; hooks are alternative openings and come before the body | Every take; the take's whole length |
 | `plan.cut` waits for the `videos` gate and goes to the Studio through `studio.createSequenceFromMedia` | A person says the videos are right before a cut is made (C7); the Studio owns timelines | Cutting before the gate; writing a timeline from this plugin |

@@ -9,9 +9,11 @@
  * `filePicture` need only while that picture is not shown, so the job makes it
  * once per file, never while a gesture or playback runs, never next to the
  * file. A take with no picture shows its colour, and the one player shows the
- * take itself. A take with no file is a gray box that says
- * "missing". The take number and the badge (✓, ✓T, pick, redo, kit …) are CSS
- * (`data-n`, `data-badge`), never elements: a thumbnail is at most three.
+ * take itself. A take with no file is a gray box that says what it is:
+ * "missing" (a kit's lost file) or "failed" (the provider made nothing — in
+ * the danger colour, the provider's words in its title). The take number and
+ * the badge (✓, ✓T, pick, redo, kit …) are CSS (`data-n`, `data-badge`),
+ * never elements: a thumbnail is at most three.
  */
 import { memo, useId, useMemo } from "react";
 import { CardPicture } from "../../../media/card/CardPicture";
@@ -51,6 +53,7 @@ function fileNeedOf(take: Take): { path: string; kind: "image" | "video" } | nul
 function titleOf(cell: TakeCell, part: PartKind): string {
   const t = cell.take;
   const lines = [`${PART_LABEL[part]} take ${t.n} · ${t.status === "arrived" ? t.kind : t.status}`];
+  if (t.status === "failed" && typeof t.settings.error === "string" && t.settings.error) lines.push(`why: ${t.settings.error}`);
   if (cell.badge) lines.push(cell.badge.title);
   for (const n of cell.notes) lines.push(`note: ${n}`);
   return lines.join("\n");
@@ -71,7 +74,7 @@ export const TakeThumb = memo(function TakeThumb({ cell, slotId, part, selected,
   return (
     <button
       type="button"
-      className={`sb-take${selected ? " is-selected" : ""}${pictured ? "" : " is-empty"}`}
+      className={`sb-take${selected ? " is-selected" : ""}${pictured ? "" : " is-empty"}${take.status === "failed" ? " is-failed" : ""}`}
       style={{ width: w }}
       data-n={`t${take.n}`}
       data-badge={cell.badge?.text}
