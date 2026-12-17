@@ -61,7 +61,7 @@ function planOf(pb: Playbook) {
 describe("every shipped playbook", () => {
   it("FR-PLN-07: every shipped playbook draws its own sections and parts", () => {
     const all = bundledPlaybooks();
-    expect(all.map((p) => p.id)).toEqual(["broll-voiceover", "avatar-broll", "animation", "drama", "revision"]);
+    expect(all.map((p) => p.id)).toEqual(["broll-voiceover", "avatar-broll", "avatar-broll", "animation", "drama", "revision"]);
     for (const pb of all) {
       expect(playbookFaults(pb), pb.id).toEqual([]);
       for (const k of pb.slotKinds) for (const p of k.parts) expect(PART_KINDS).toContain(p.kind);

@@ -44,9 +44,9 @@ const valueOf = <T>(r: { ok: boolean; value?: unknown; error?: unknown }): T => 
 };
 
 describe("the bundled playbooks", () => {
-  it("every bundled playbook parses and declare every stage their parts name", () => {
+  it("every bundled playbook parses and declares every stage their parts name", () => {
     const all = bundledPlaybooks();
-    expect(all.map((p) => `${p.id}@${p.version}`)).toEqual(["broll-voiceover@1", "avatar-broll@1", "animation@1", "drama@1", "revision@1"]);
+    expect(all.map((p) => `${p.id}@${p.version}`)).toEqual(["broll-voiceover@1", "avatar-broll@1", "avatar-broll@2", "animation@1", "drama@1", "revision@1"]);
     expect(bundledPlaybooks()).toBe(all); // parsed once
     for (const pb of all) {
       expect(PlaybookSchema.parse(pb)).toEqual(pb);

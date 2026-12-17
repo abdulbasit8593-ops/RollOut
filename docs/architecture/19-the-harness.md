@@ -126,7 +126,7 @@ Five playbooks ship with the app, one per ad category, as JSON files in `src/plu
 | Playbook (category) | Stages after `plan` | Slot kinds (parts) | Opens project categories |
 | --- | --- | --- | --- |
 | `broll-voiceover` ("B-rolls over a voice-over", `broll-only`) | sheets → frames → videos → cut → deliver | `sheet` (image), `broll` (frame, video), `asset` | none |
-| `avatar-broll` ("AI avatar + b-rolls", `avatar-broll`) | cast → lines → frames → videos → cut → deliver | `sheet`, `line` (line), `broll`, `asset` | Ai UGC, Ai Podcast |
+| `avatar-broll` v1 and v2 ("AI avatar + b-rolls", `avatar-broll`; v2 adds only `projectCategories`, new plans pin v2) | cast → lines → frames → videos → cut → deliver | `sheet`, `line` (line), `broll`, `asset` | v2: Ai UGC, Ai Podcast (v1: none) |
 | `animation` ("Animation and song", `animation`) | characters → frames → videos → voice → cut → deliver | `character` (image), `shot` (frame, end, video), `asset` | Claymation, 2d Animation, Skeleton, Talking Objects, Zack D Films, Ai Singing |
 | `drama` ("Cinematic story and drama", `drama`) | cast → locations → frames → ends → videos → cut → deliver | `cast` and `place` (image), `shot` (frame, end, video), `asset` | VSL |
 | `revision` ("Revision of a finished ad", `revision`) | redo → cut → deliver | `fix` (frame, video), `asset` | none |
@@ -340,6 +340,8 @@ A redraw replaces the whole drawing, so the builder keeps what matters itself: e
 | A plan pins its playbook as a full frozen copy | An old plan reads the same when a new version arrives or the file is gone; a version is a promise | Storing only the id and version |
 | Every ad category has a shipped playbook; the plugin never names a slot kind | A new category is a file, not code: rows, strip, canvas, validation, cut and checks read the frozen playbook (a picture part feeds the image generator, `video` / `line` the video generator) | A branch per category in the builder; a kind id in the Storyboard |
 | The `plan` stage id is in every playbook (the revision's is labelled "Notes") | The plan gate decides when making may start (`canMake`); one id keeps that rule in one place | A playbook that names its own gate id |
+| A metadata-only change to a shipped playbook is still a new version (`avatar-broll` v2 adds `projectCategories`; v1 is untouched) | A version is a promise: the "never registered again" rule holds for every byte, so no exception is needed | Editing v1 in place because "only metadata changed" |
+| The revision `fix` kind has a `frame` part and its `video` does not wait for it (`after: []`) | The schema has no optional part; a revision redoes the clip from the note, and makes a frame only when the note asks for one | A required frame for every fix; a separate kind per fix type |
 | A playbook names the project categories it opens (`projectCategories`) and the plugin hands them to a core seam | Core may not import the plugin (like the Library seam); a category opens exactly when a playbook can make its ads | Listing the categories in core; a setting per category |
 | A playbook is a file with a version, and a version never changes once it exists | A changed recipe must not change a half-made ad | Editing a playbook in place |
 | Fields that older records may lack carry a `.default()` | A stored record parses into the full shape; no migration is needed to add one | Optional fields everywhere; a migration per field |

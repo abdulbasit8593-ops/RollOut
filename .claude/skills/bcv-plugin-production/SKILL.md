@@ -48,7 +48,7 @@ How we get it: the shapes live in the shared protocol file `src/kernel/protocol/
 | Commands | `plan.list`, `plan.get`, `plan.playbooks`, `plan.create`, `plan.archive`, `plan.importKit`, `plan.approve`, `plan.pick`, `plan.redo`, `plan.clearMark`, `plan.setTrust`, `plan.requestGate`, `plan.passGate`, `plan.confirmScript`, `plan.stage`, `plan.briefing`, `plan.propose`, `plan.validate`, `plan.patch`, `plan.generate`, `plan.runChecks`, `plan.cut`, `plan.buildCanvas`, `plan.showTake`, `plan.takeChain` (table below) |
 | Database | `broll-production` — stores `plans`, `takes`, `marks` (keyPath `id`); a factory reset wipes it |
 | Event | `plan.changed { planId, what }` — `what` is `plan`, `takes`, `marks` or `gates`; after every write |
-| Playbooks | five, one per ad category (`playbooks/*.v1.json`): `broll-voiceover` "B-rolls over a voice-over", `avatar-broll` "AI avatar + b-rolls", `animation` "Animation and song", `drama` "Cinematic story and drama", `revision` "Revision of a finished ad"; each may name `projectCategories` (the project categories it opens at the gate), plus the user's own files in `<appData>/playbooks/` (desktop only) |
+| Playbooks | five, one per ad category (`playbooks/*.v1.json`): `broll-voiceover` "B-rolls over a voice-over", `avatar-broll` "AI avatar + b-rolls" (v1, and v2 which adds `projectCategories`; new plans pin v2), `animation` "Animation and song", `drama` "Cinematic story and drama", `revision` "Revision of a finished ad"; each may name `projectCategories` (the project categories it opens at the gate), plus the user's own files in `<appData>/playbooks/` (desktop only) |
 
 | Command | Params | Who | What it does |
 | --- | --- | --- | --- |

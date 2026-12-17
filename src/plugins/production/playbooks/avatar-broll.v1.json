@@ -5,7 +5,6 @@
   "label": "AI avatar + b-rolls",
   "category": "avatar-broll",
   "description": "An AI avatar says the script line by line, with b-rolls over it. Cast and product sheets first, then one take per avatar line, then a start frame and a video per b-roll, then the cut.",
-  "projectCategories": ["Ai UGC", "Ai Podcast"],
   "stages": [
     { "id": "brief", "label": "Brief", "gate": true },
     { "id": "plan", "label": "Plan", "gate": true },
