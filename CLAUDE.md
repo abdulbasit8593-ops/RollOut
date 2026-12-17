@@ -1203,6 +1203,35 @@
   selection, `animation-fill-mode: backwards` (never forwards — a finished
   transform animation keeps its element on its own compositor layer), off
   under `prefers-reduced-motion`; no infinite animation anywhere.
+- After the harness increment (2026-12-17): the production layer is four
+  plugins (`production`, `knowledge`, `verify`, `replay`; chapter 19) that
+  talk ONLY through commands and hub events, one plan repository per plugin
+  (never a second repo over `broll-production`; every write goes through the
+  one repo the plugin hands its `register<Concern>Commands`); a canvas DRAWN
+  FROM A PLAN (`derivedFrom`, SCHEMA_VERSION 15) refuses every `structural`
+  command (`DERIVED_CANVAS`) and only `upsertDerivedCanvas` writes it, never
+  redrawn while one of its cards has a live run; a `risk: "spend"` command
+  runs only inside an amount a person approved (`spend.approve`, the spend
+  book `src/kernel/spend/`, `NEEDS_APPROVAL` for agents, the "Approve
+  spending" popup for a person's click; approvals last the session; "used" =
+  held when the command returned, not billed); only a PERSON (source `ui` or
+  `keyboard`) approves a take, passes a gate, confirms the script, switches
+  trust, or accepts / drops / edits knowledge - an agent's pick is never an
+  approval and an agent cannot displace (`plan.pick` / `redo` / `clearMark`)
+  a person's approval (`guardPersonApproval`); a check that did not run is
+  NOT_CHECKED, never PASS (a named check with no verdict reads "-"), and an
+  incomplete calibration never replaces the measured accuracy; a plan PINS
+  its playbook (the whole playbook frozen in the plan); an imported kit is a
+  read-only plan; the owner's `D:\Studio\Projects` data is READ-ONLY (never
+  written, moved or deleted); the replay provider is `neverActive`, never
+  becomes the active provider and never calls `configureProviderRuntime`;
+  plan generation goes through the provider's transport (`transportFor`),
+  never `runProviderBatch` on a paid provider; a file take's picture is the
+  `filePicture` job writing through `storePicture` (`filepic:<hash>`), never
+  into a kit folder; the agent door has 15 tools (`briefing` is a read) and
+  every list answer is a page (total, returned, next); the tabs are titled
+  Brief (id `docs`) and Activity (id `processes`) and Prompts was retired
+  once (`RETIRED_CORE_PLUGINS`; Settings switches it back on, data untouched).
 - Plugins sign the citizenship contract: pluginId-stamped logs, kernel-guaranteed
   run status, docs/index.md in Agent-Skills format. Use the bcv-plugin-author
   skill's scaffold for every new plugin.

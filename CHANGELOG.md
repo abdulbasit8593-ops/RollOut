@@ -2,6 +2,23 @@
 
 This file is the only place history lives. The documentation (`docs/architecture/`, `docs/handbook/`, every plugin's `docs/index.md`) describes the program as it is, with no dates or phases.
 
+## The harness: a plan for every ad, checks on every take, and a person's yes (2026-12-17)
+
+An ad is now one *plan of record* the app keeps, checks and draws, and nothing that costs money or counts as approved happens without a person saying yes.
+
+- **A Storyboard tab.** It shows one plan on one screen: a row per slot of the script (what we want, what it was built from, the takes, the checks), the ad to scale with a bar per timed slot, one player, and a header with the gates, the trust switches and the amounts approved. A 400-slot plan opens in about a quarter of a second and mounts about a dozen rows.
+- **Import a finished kit.** `plan.importKit` reads a finished ad's folder and makes a plan from it; the first real one (EL WK 41) opens with 1,174 takes and 188 marks, every gate already passed, read-only. A take that is only a file on disk now gets its picture (the `filePicture` job, stored in the app, never next to the file) instead of a colour box.
+- **A plan proposed as data and checked before money is spent.** `plan.propose` / `plan.validate` / `plan.patch` take a plan an agent or a person wrote, refuse what breaks the playbook's rules (prompt length, a slot with nothing to make it from, a script that does not match word for word) and keep an undo history of plan edits. A plan pins its playbook: the whole recipe is frozen into the plan.
+- **Approvals, gates, trust and the script gate.** Only a person approves a take, passes a gate, confirms the script, switches trust or accepts knowledge; an agent's pick is a suggestion and never displaces a person's approval.
+- **Four checks, with their measured accuracy.** Start frame, length / size / black / frozen, no speech and the line's words each give PASS, FAIL, UNSURE or NOT CHECKED; a check that did not run is never PASS, and a calibration that could not check anything never replaces the accuracy measured before.
+- **A Knowledge tab.** Rules and lessons arrive as proposals (from the starter set, a file or an agent); a person accepts, drops or edits each one, and the accepted rules are what the plan is checked against.
+- **The canvas drawn from the plan, and the chain of a take.** `plan.buildCanvas` draws one canvas per section (references, generators, takes, arrows from the typed slots); those canvases refuse cards and arrows added by hand and are redrawn from the plan. Pressing G on a take answers why it looks the way it does: slot, prompt, model, references, start frame, the rules in force and the checks that ran and did not run.
+- **Replay and generation from the plan.** A past ad's recorded takes replay with no internet and no credits (the replay provider, simulated cost, never the active provider); `plan.generate` sends one request per slot through the provider, checks each take as it arrives, and `plan.cut` puts the approved takes on a new Studio timeline as the first cut.
+- **No paid request without a person's approved amount.** `spend.approve` sets a budget; `gen.run`, `gen.rerun`, a priced download and `plan.generate` run only inside it, or after a person's yes in the new "Approve spending" popup; an agent gets `NEEDS_APPROVAL` with the quote. This closes the earlier fault "an agent can spend once test mode is off". Approvals last the session; *used* means held when the command returned, not what the provider billed.
+- **The agent door answers completely.** Every list says how many exist, how many it returned and how to get the next page; a new `briefing` tool (the 15th) says who the agent acts for and what the project holds; `terminal.read`, `library.list` and the run and action histories page the same way.
+- **Frame sheets, picture comparison, a black-and-frozen scan and seeded faults** are new Python worker kinds that the checks use.
+- **Tab names.** The Documents tab is titled **Brief** and Processes **Activity** (the ids stay `docs` and `processes`); the Prompts plugin is switched off once by default — switch it back on in Settings → Plugins; nothing is deleted.
+
 ## An agent can run the whole workflow (2026-10-11)
 
 The owner drove the app end to end through the MCP gateway — script to character to first frames to line videos to captions to a cut with B-rolls — and every gap that run hit is closed here.

@@ -1,8 +1,10 @@
 /**
  * Reading the verify plugin's `check.list` answer for the Checks section. The
  * answer's shape belongs to that plugin; this reads it defensively and turns
- * its accuracy into one line: "bad caught x/y · good passed x/y · let
- * through: …". A check that has not been measured says so.
+ * its accuracy into one line: "bad caught x/y · good passed x/y · unsure n ·
+ * not checked n · let through: …". A check that has not been measured says so,
+ * and a newer calibration that checked nothing shows apart as "last try: …"
+ * (see `lastTryText`), never as the accuracy.
  */
 export interface CheckRow {
   id: string;

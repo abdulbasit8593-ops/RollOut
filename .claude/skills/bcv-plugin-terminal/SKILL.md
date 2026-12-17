@@ -27,7 +27,7 @@ We achieve this with a *service* (`store.ts`: `log`, `term`; the lines live in `
 
 - `log(tag, text)` / `term.debug|info|warn|error(tag, text, detail?, ctx?)` / `term.withCtx(ctx)`; every line gets its topic from `topicOf(tag)` at push (a tag without a row is `app`).
 - The ring holds **2500** lines (`MAX`) in two lanes, errors and the rest; when full the **oldest non-error** line goes first (C17: chatter never pushes a real error out), else the oldest error.
-- `termLog` keeps the counters (per level, the last line, the channels) as lines arrive, so the shell bar and the Processes tab never walk the ring; listeners hear **at most one notification per animation frame**, however many lines a burst writes. `useTerminal` holds the drawer's UI state only (open, the four filters).
+- `termLog` keeps the counters (per level, the last line, the channels) as lines arrive, so the shell bar and the Activity tab never walk the ring; listeners hear **at most one notification per animation frame**, however many lines a burst writes. `useTerminal` holds the drawer's UI state only (open, the four filters).
 - Subscribes to `command.failed` itself (soft codes warn, the rest error). Announces `terminal.entry` with ids only — never the text.
 - Counts the errors nobody has seen for the shell bar's badge: `errorSeq` (every error this session) minus the value acknowledged when the drawer last opened, closed or was cleared (`useUnseenErrors`).
 
@@ -51,7 +51,7 @@ Installed once by the app shell (`installLogBridge`). It narrates, at **debug** 
 
 - *A generation failed*: level **error** (or the shell bar's error chip), then the run id in the search box shows every line of that job — submit, polls, Google's reason.
 - *"Is the API up?"*: topic **api** — the provider's requests, the agent gateway's calls.
-- *What just happened on the Studio tab*: topic **studio**; on the Documents tab: **documents**.
+- *What just happened on the Studio tab*: topic **studio**; on the Brief tab: **documents**.
 - *What did the agent do*: channel **core** + search `agent`, or the Actions chip (source `agent`).
 
 ## Decisions
