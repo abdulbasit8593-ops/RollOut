@@ -12,6 +12,7 @@ import type { Activate } from "../../kernel/plugins/context";
 import { setLibraryAccess } from "../../state/libraryAccess";
 import { manifest } from "./manifest";
 import { registerLibraryCommands } from "./commands";
+import { registerDescribeCommands } from "./describe";
 import { configureLibrary, useLibrary } from "./libraryStore";
 import { LibraryView, takeScreenshot, typeIntoSearch } from "./LibraryView";
 import { armLibraryKeys } from "./keys";
@@ -33,9 +34,10 @@ export const activate: Activate = (ctx) => {
   const settings = manifest.contributes.settingsSections![0];
   ctx.settingsSections.add({ ...settings, component: LibraryHygiene });
   registerLibraryCommands(ctx);
+  registerDescribeCommands(ctx);
   setLibraryAccess({ store: useLibrary, useItemSrc, EmbedView: LibraryView, takeScreenshot, itemHandle: (item) => itemHandle(item, useLibrary.getState().roots) });
   void useLibrary.getState().init().catch((err: unknown) => ctx.log.error(`the library store failed to load — the tab retries on mount: ${err instanceof Error ? err.message : String(err)}`));
-  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 8 commands registered");
+  ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 13 commands registered");
   return () => {
     disarmKeys();
     setLibraryAccess(null);

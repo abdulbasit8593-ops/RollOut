@@ -19,7 +19,7 @@ export const manifest: PluginManifest = {
     sidebarPanels: [{ id: "library", title: "Library", icon: "LibraryBig", order: 20 }],
     inspectorSections: [{ id: "library-meta", tab: "details", title: "Library", order: 20 }],
     settingsSections: [{ id: "library-hygiene", title: "Library hygiene", order: 40 }],
-    commands: ["library.addItemToCanvas", "library.assignItemFrame", "library.get", "library.list", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta"],
+    commands: ["library.addItemToCanvas", "library.assignItemFrame", "library.countUse", "library.describe", "library.describeQueue", "library.get", "library.list", "library.screenshotToCanvas", "library.search", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta", "library.uses"],
     docs: { entry: "docs/index.md", title: "Library" },
   },
 };

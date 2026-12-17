@@ -11,6 +11,7 @@ import { Copy } from "lucide-react";
 import { useFacets, useLibrary } from "./libraryStore";
 import { ChipEditor } from "./LibraryView";
 import { StarRow } from "./StarRow";
+import { ClipDescriptionView } from "./ClipDescriptionView";
 import { AutoInput } from "./AutoInput";
 import type { LibraryItem } from "./types";
 import { LIBRARY_COLORS } from "./types";
@@ -62,6 +63,7 @@ export function ItemMetaForm({ item, withName = false }: { item: LibraryItem; wi
           <button key={c} className={`color-dot ${c} ${item.color === c ? "on" : ""}`} title={c} onClick={() => update({ color: item.color === c ? null : c })} />
         ))}
       </div>
+      {item.desc && <ClipDescriptionView desc={item.desc} />}
       {item.origin && (item.origin.prompt || item.origin.projectName || item.origin.model) && (
         <div className="meta-facts">
           {item.origin.prompt && (

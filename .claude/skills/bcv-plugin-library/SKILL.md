@@ -1,6 +1,6 @@
 ---
 name: bcv-plugin-library
-description: The Library plugin of B-Roll Canvas — the media library tab (directories scanned into content-addressed items with sidecar manifests, filters and the @category / #tag search grammar, Export B-Rolls), the left-dock Library panel, the Inspector's Library section, the preview pane (MediaView + trim & speed + screenshot), sound files as items, its six commands, its own database, and how core reaches it only through a seam; use when working on the Library, sending media between the canvas and the Library, or converting another slice into a plugin.
+description: The Library plugin of B-Roll Canvas — the media library tab (directories scanned into content-addressed items with sidecar manifests, filters and the @category / #tag search grammar, Export B-Rolls), the left-dock Library panel, the Inspector's Library section, the preview pane (MediaView + trim & speed + screenshot), sound files as items, its commands, its own database, and how core reaches it only through a seam; use when working on the Library, sending media between the canvas and the Library, or converting another slice into a plugin.
 ---
 <!-- AUTO-SYNCED from src/plugins/library/docs/index.md by scripts/sync-skills.mjs — edit the plugin's docs/, not this copy. -->
 
@@ -46,6 +46,12 @@ The scan takes audio too (`mp3 wav m4a aac ogg flac opus wma aiff`): a sound fil
 
 Nothing in `src/` outside `src/plugins/library/` imports the plugin (`tests/library.plugin.test.ts` greps for it; the plugin registry is the one exception). Documents reads items and roots — and embeds the picker — through `useLibraryAccess()`; the Inspector's `node.rename` mirrors a name through `libraryAccess().store`; the fullscreen viewer's screenshot key takes a screenshot the same way; the controller keeps a `library` boot step through the seam. When the plugin is off, the seam is an empty store: Documents shows "the Library plugin is switched off", renames mirror nothing, nothing throws. The data model (`LibraryItem`, `LibraryRoot`, `LibraryEmbed`) is protocol (`src/kernel/protocol/libraryTypes.ts`), so core and the plugin share one shape. A core component that calls a seam-provided hook remounts on `present`, because a hook count may not change between renders.
 
+## Clips that are described
+
+A **description** is the fixed fields an agent writes after looking at a clip: what it shows, who, the product, the action, the place, a quality from 1 to 5, what it is good for, warnings, and (for a long clip) parts with their own In / Out. It belongs to the *file*: the item id comes from the file's fingerprint, so a moved or copied file keeps it. Ask `library.describeQueue` for the clips with no description (each comes with a frame sheet picture and, if the clip has sound, its words), then `library.describe` each one. A person's description is never replaced by an agent; the pane shows who wrote it and the warnings in red.
+
+Before you generate a b-roll, call `library.search` (words, kind, brand, product, minimum quality). When a plan's slot takes a clip, call `library.countUse`; a brand with 'no repeat' on refuses the same file twice. `library.uses` lists where a clip was used; `library.list` / `library.get` show `desc` and `useCount`.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -76,6 +82,11 @@ Nothing in `src/` outside `src/plugins/library/` imports the plugin (`tests/libr
 | `useItemSrc` is asked only while an item is hovered and falls back to the disk location | A Library grid must not read every clip on mount | Resolving every source at mount |
 | A grid tile draws through the card media layer (`CardMedia` from `src/media/card/`, described by `cardMediaFrom`): the stored picture at the tile's tier, decoded before it shows, the hover clip over it in the `library.hover` slot, an owner per mounted tile | One picture pipeline for every surface; a 1280 poster per tile was the decode cost of a large grid; the hover never blanks | An `<img>` of the 1280 poster per tile; a hover `<video>` of its own |
 | An image item's probe keeps its picture (`libposter:<id>` + its thumbnail through `storePicture`); an image with no stored picture yet shows the file itself | The image is decoded by the probe anyway; old items catch up with Regenerate thumbnails instead of a background backfill of every image at launch | Decoding every full-size image per tile; re-probing every old image on upgrade |
+| A clip's fixed-field description (`desc`: shows, who, product, action, place, quality 1-5, goodFor, warnings, parts, describedBy) is a field of the ITEM, whose id derives from the file's fingerprint; it is also written into the sidecar manifest. | The description belongs to the FILE: moving it keeps it, another folder with the same bytes adopts it, and the same file is never described twice. | A separate descriptions table keyed by path; describing per location. |
+| `library.describe` takes `describedBy` from the caller (a person at the app = person, an agent = agent, a plugin = plan); an agent or a plan never overwrites a person's description (`REJECTED` "A person described this clip."). | The person can always edit; their words outrank a guess. | Last write wins. |
+| `library.describeQueue` is ONE tracked run per call ("Preparing N clips", lane `worker:python-worker`): a frame sheet per video through the `frameSheet` kind under `<appData>/library/sheets/`, the clip's words through `transcribeFile` ONLY when the clip has sound, and a long clip's `detectShots` windows as `suggestedParts` when that export exists. | One Processes row per call, and the agent looks at pictures, not at bytes; a silent clip is never sent to the transcriber. | A run per clip; transcribing everything. |
+| `library.search` scores in pure `search.ts`: every query word must be found; a word in the name counts 3, in a described field 2, in the free description / tags / categories 1; `kind`, `brand`, `product` and `minQuality` filter. | Search before generating a b-roll must be cheap and explainable. | A fuzzy or embedding search. |
+| `library.countUse` records `{ planId, slotId, brand?, at }` on the item (the same plan + slot counts once); when `brand` is given and `knowledge.brand` answers `edit.noRepeat`, a second use of the same file for that brand answers `REJECTED`. An unknown command or brand means no rule. | The Library works with the knowledge plugin off, and a brand's rule is the brand's. | Importing the knowledge plugin; counting per use call. |
 
 ## Honest limits
 

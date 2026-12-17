@@ -10,7 +10,7 @@
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
 import { KernelError } from "../../kernel/protocol/errors";
-import { EMPTY_FILTERS, LIBRARY_COLORS, type LibraryColor, type LibraryItem, type LibraryRoot, type Stars } from "../../kernel/protocol/libraryTypes";
+import { ClipDescriptionSchema, EMPTY_FILTERS, LIBRARY_COLORS, type LibraryColor, type LibraryItem, type LibraryRoot, type Stars } from "../../kernel/protocol/libraryTypes";
 import { mediaTypeOf } from "../../kernel/registry/inspectorSections";
 import { isMediaReady } from "../../kernel/media/pool";
 import { requireNode, requireSelectedVideoGens } from "../../commands/defs/canvas";
@@ -48,6 +48,8 @@ const ItemViewSchema = z.object({
   path: z.string().nullable().describe("the first disk location (absolute), or null for a clip whose bytes live in the app's store"),
   rootIds: z.array(z.string()),
   origin: z.object({ prompt: z.string().optional(), projectId: z.string().optional(), projectName: z.string().optional(), model: z.string().optional(), createdAt: z.number().optional() }).nullable(),
+  desc: ClipDescriptionSchema.optional().describe("the fixed-field description (what it shows, who, the product, quality, warnings, parts), when someone wrote one"),
+  useCount: z.number().describe("how many plan slots used this clip (library.uses lists them)"),
   addedAt: z.number(),
   updatedAt: z.number(),
 });
@@ -84,6 +86,8 @@ export function itemView(item: LibraryItem, roots: LibraryRoot[]): LibraryItemVi
     path: pathsOf(item, roots)[0] ?? null,
     rootIds: [...new Set(item.locations.map((l) => l.rootId))],
     origin: item.origin ?? null,
+    ...(item.desc ? { desc: item.desc } : {}),
+    useCount: item.uses?.length ?? 0,
     addedAt: item.addedAt,
     updatedAt: item.updatedAt,
   };

@@ -112,6 +112,8 @@ export function mergeScan(
       width: fromManifest?.width,
       height: fromManifest?.height,
       edit: fromManifest?.edit,
+      desc: fromManifest?.desc,
+      uses: fromManifest?.uses,
       addedAt: fromManifest?.addedAt ?? now,
       updatedAt: fromManifest?.updatedAt ?? now,
       missing: false,
@@ -171,6 +173,8 @@ export function toManifest(
       width: item.width,
       height: item.height,
       edit: item.edit,
+      desc: item.desc,
+      uses: item.uses,
       addedAt: item.addedAt,
       updatedAt: item.updatedAt,
     };
