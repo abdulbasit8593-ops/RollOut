@@ -40,6 +40,7 @@ Names in `backticks` are real names from the code (files, functions, store field
 | 16 | [Shortcuts, tests and styling](16-shortcuts-tests-and-styling.md) | the keymap; what every test proves; the stylesheet and the theme tokens |
 | 17 | [Agents and automation](17-agents-and-automation.md) | the MCP gateway, recipes, the action log; driving the app without a keyboard |
 | 18 | [Glossary](18-glossary.md) | every term, one line |
+| 19 | [The harness](19-the-harness.md) | the plan of record of each ad, the Storyboard, gates and trust, the four checks, knowledge, replay, generation and the first cut from a plan, the canvas drawn from a plan |
 
 ## Reading paths
 
@@ -51,7 +52,8 @@ Names in `backticks` are real names from the code (files, functions, store field
 | "How does generation execute?" | [10](10-generation.md) → [04](04-the-kernel.md) (runs) |
 | "How do I build on the platform?" | [04](04-the-kernel.md) → [../handbook/index.md](../handbook/index.md) (the reference the app's Docs tab renders) |
 | "How does an agent drive the app?" | [17](17-agents-and-automation.md) |
-| Everything, in order | 00 → 18 |
+| "How does the harness work?" | [19](19-the-harness.md) (Purpose, then "The layers") → [04](04-the-kernel.md) (the spend gate) → [17](17-agents-and-automation.md) (the agent door) |
+| Everything, in order | 00 → 19 |
 
 ## The other documents
 

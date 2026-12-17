@@ -19,7 +19,7 @@ One file serves three readers: a plugin's `docs/index.md` is rendered here, mirr
 
 ## What it contributes
 
-- One global tab `docs-hub` (order 35, the book icon). The id is not `docs` — that belongs to the Documents tab.
+- One global tab `docs-hub` (order 35, the book icon). The id is not `docs` — that belongs to the Brief tab.
 - Commands `docsHub.search { query, limit? }` (agent-visible — an agent can look things up; each hit carries the document id, a heading slug when a heading matched, a score and a snippet), `docsHub.open { id, slug? }` (switches to the tab and shows the page, optionally scrolled to a heading; it needs an open project because it dispatches `view.set`), `docsHub.reindex {}` (rebuilds the index now and answers the page count).
 - Event `docsHub.indexed { count, groups }` after every (re)index — counts and titles only, never markdown bodies.
 
@@ -48,7 +48,7 @@ The markdown is parsed with `marked`'s lexer only and the token tree is turned i
 | Installed docs come through an injected reader | The kernel folder rule keeps the plugin from importing the installed-plugins wiring; tests leave it unconfigured | A direct import of the wiring |
 | The index rebuilds on every `plugin.*` event, with a generation counter | Installs, consents and toggles change what is documented; a burst of events must not finish out of order | A manual reindex only; a debounce that could drop the last event |
 | `docsHub.indexed` carries counts and titles only | An event listener must never become a second copy of the markdown | Full bodies in the payload |
-| The tab id is `docs-hub` | `docs` is the Documents tab's id | Sharing or renaming the Documents id |
+| The tab id is `docs-hub` | `docs` is the Brief tab's id | Sharing or renaming the Documents id |
 | Search is a scored token match over titles, frontmatter descriptions, headings and bodies | An agent asking "where is X explained" needs body hits, not only titles | Title-only search |
 | `scripts/sync-skills.mjs` mirrors each plugin's `docs/` into `.claude/skills/bcv-plugin-<id>/`, touches only folders whose SKILL.md carries the full AUTO-SYNCED marker, and `npm run check` verifies with `--check` | One file serves the plugin, the Hub and Claude Code; a hand-written skill must be untouchable by tooling; a verify-only gate keeps drift out of history | Build-time-only mirroring; deleting any `bcv-plugin-*` folder by name; a bare-word marker (prose could match it) |
 | Every plugin `docs/index.md` carries Agent-Skills frontmatter (`name` matching `bcv-plugin-<id>`, a description over 40 characters) | The mirror IS a Claude Code skill; `tests/docsIndex.test.ts` enforces the format | Free-form pages |

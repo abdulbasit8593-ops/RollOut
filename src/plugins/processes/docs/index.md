@@ -9,7 +9,7 @@ The tab is titled **Activity** (the plugin id and the tab id stay `processes`).
 
 ## Purpose
 
-The Processes tab shows what the kernel is doing right now and what it did before. A *run* is a unit of slow work with a guaranteed lifecycle (queued → running → done / failed / cancelled / interrupted): a generation, a probe, a library scan, a transcription, an export. This tab lists every active run with a Cancel button, the runs that finished, the OS worker processes, and the counters that say how much pressure the app is under.
+The Activity tab shows what the kernel is doing right now and what it did before. A *run* is a unit of slow work with a guaranteed lifecycle (queued → running → done / failed / cancelled / interrupted): a generation, a probe, a library scan, a transcription, an export. This tab lists every active run with a Cancel button, the runs that finished, the OS worker processes, and the counters that say how much pressure the app is under.
 
 We want one honest place for "is something stuck?": a stalled run wears a badge (a run with no signal for two minutes), an unresponsive worker's run says so, a finished run can be found days later, and a card on the canvas can be reached from its run. And we want the tab to be a plain plugin — a contribution with zero coupling beyond the kernel and the bus — so it proves that contributions work.
 
