@@ -141,6 +141,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
   ctx.commands.register(
     {
       name: "knowledge.import",
+      risk: "change",
       title: "Import knowledge",
       description: "Read a rules/1 JSON file or a lessons markdown file and store every entry as a PROPOSED record — none is active until a person accepts it. An entry already stored (same ref, or the same lesson code) is skipped. Answers how many were created, skipped and found.",
       params: z.object({
@@ -165,6 +166,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
   ctx.commands.register(
     {
       name: "knowledge.propose",
+      risk: "change",
       title: "Propose a knowledge record",
       description: "Add one fact, rule or lesson as a PROPOSAL for a person to review. A person accepts it later; until then it is not active and no rule list includes it.",
       params: z.object({
@@ -203,6 +205,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
   ctx.commands.register(
     {
       name: "knowledge.accept",
+      risk: "change",
       title: "Accept knowledge records",
       description: "Make proposed records active. A person's decision: refused for agents and plugins (\"Only a person can accept knowledge in the app.\"). Records already active stay as they are.",
       params: z.object({ ids: z.array(z.string().min(1)).min(1).describe("the ids of the records to accept") }),
@@ -226,6 +229,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
   ctx.commands.register(
     {
       name: "knowledge.drop",
+      risk: "change",
       title: "Drop knowledge records",
       description: "Mark records dropped: they stay in the store and in the list, but no rule list includes them. Nothing is deleted. A person's decision: refused for agents and plugins.",
       params: z.object({
@@ -253,6 +257,7 @@ export function registerKnowledgeCommands(ctx: PluginContext, repo: KnowledgeRep
   ctx.commands.register(
     {
       name: "knowledge.update",
+      risk: "change",
       title: "Edit a knowledge record",
       description: "Change a record's title, text, kind, scope, binding or status (a lesson becomes a rule by its kind). A binding that names a rule kind must fill its blanks as that kind asks (BAD_PARAMS says which blank is wrong). A person's decision: refused for agents and plugins.",
       params: z.object({

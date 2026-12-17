@@ -52,6 +52,7 @@ export function registerFlowProjectCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "listProjects",
+      risk: "outward",
       title: "List Google Flow projects",
       description: "The Google Flow projects FlowPilot knows for the signed-in account (name, id, archived, generation count) and which one this app pins (google-flow-nodes.projectId; blank = whatever page FlowPilot is on — a generation fails with \"Not inside a Flow project\" when that is the home page). Pin one with flow.useProject.",
       params: z.object({}),
@@ -69,6 +70,7 @@ export function registerFlowProjectCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "useProject",
+      risk: "outward",
       title: "Use a Google Flow project",
       description: "Pin every generation, upload and download to ONE Google Flow project (the plugin's projectId setting; an empty id unpins — FlowPilot's open page decides again). Checked against flow.listProjects when FlowPilot answers; when it does not, the id is pinned unverified and the result says so.",
       params: z.object({ projectId: z.string().describe("a project id from flow.listProjects; empty = unpin") }),

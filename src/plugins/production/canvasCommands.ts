@@ -56,6 +56,7 @@ export function registerCanvasCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.buildCanvas",
+      risk: "change",
       title: "Draw the plan on canvases",
       description:
         "Draw the plan on canvases: one canvas per script section that has slots to draw (or only the section given), named \"<plan title> · <section> (plan)\". Every card and arrow comes from the plan: a row per slot with its references, an image generator, the picture takes, a video generator and its takes; the references feed the image generator, the approved start frame (else the pick) feeds the video generator, an avatar line's master (else cast) reference is its first frame. A canvas drawn from a plan refuses cards and arrows added by hand (DERIVED_CANVAS): change the plan, then build again. A redraw keeps the cards a person moved and what the canvas learned about each file; the same drawing is not written again. Kept media (an imported kit's uploads and copies) is never drawn. BUSY while a card on the canvas has a live run.",
@@ -77,6 +78,7 @@ export function registerCanvasCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.showTake",
+      risk: "change",
       title: "Show a take on the canvas",
       description:
         "Open the canvas drawn from the take's section of the plan (drawn again first, so it is current) and reveal the take's card there: the Canvas tab shows, the view centres on the card and selects it. Kept media (an imported kit's uploads and copies) is not on any canvas and a take with no file is not drawn: both are refused (REJECTED). Returns the canvas and the card.",

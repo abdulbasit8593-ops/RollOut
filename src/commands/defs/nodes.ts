@@ -16,6 +16,7 @@ export function registerNodeCommands(bus: CommandBus): void {
     bus,
     {
       name: "nodes.describe",
+      risk: "read",
       title: "Describe node types",
       description:
         "Teach me the node types: for each one its purpose, how to fill its data, its input/output ports with data type and capacity, a generator's selectable models with their capabilities, plus the data types and the connection rules in plain words. Optional query = a case-insensitive substring on id, name, category or description (e.g. video). Call this before canvas.connect.",

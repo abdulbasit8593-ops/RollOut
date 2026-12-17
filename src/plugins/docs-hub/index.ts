@@ -71,6 +71,7 @@ export const activate: Activate = (ctx) => {
   ctx.commands.register(
     {
       name: "search",
+      risk: "read",
       title: "Search the docs",
       description: "Search every indexed document — the kernel handbook plus each enabled plugin's docs — over titles, frontmatter descriptions, headings and bodies.",
       params: z.object({ query: z.string().describe("words to look for"), limit: z.number().optional().describe("max hits (default 20)") }),
@@ -85,6 +86,7 @@ export const activate: Activate = (ctx) => {
   ctx.commands.register(
     {
       name: "open",
+      risk: "change",
       title: "Open a document",
       description: "Show one document in the Docs Hub tab; with a slug it scrolls to that heading. Ids come from docsHub.search.",
       params: z.object({ id: z.string().describe("the document id"), slug: z.string().optional().describe("a heading slug to scroll to") }),
@@ -105,6 +107,7 @@ export const activate: Activate = (ctx) => {
   ctx.commands.register(
     {
       name: "reindex",
+      risk: "change",
       title: "Rebuild the docs index",
       description: "Rebuild the documentation index now (it also rebuilds itself on every plugin change) and emit docsHub.indexed.",
       params: z.object({}),

@@ -20,7 +20,8 @@ export function createTauriAgentTransport(): AgentTransport {
       let unlisten: (() => void) | null = null;
       let disposed = false;
       void listen<AgentRequest>("agent://request", (event) => {
-        cb(event.payload);
+        // the gateway forwards the caller's Mcp-Session-Id as `session` (null without one) — passed through as is
+        cb({ ...event.payload, session: typeof event.payload.session === "string" ? event.payload.session : null });
       }).then((un) => {
         if (disposed) un();
         else unlisten = un;

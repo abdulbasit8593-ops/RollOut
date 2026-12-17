@@ -156,6 +156,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
   ctx.commands.register(
     {
       name: "plan.propose",
+      risk: "change",
       title: "Propose slots",
       description: "Hand over the whole set of slots (and optionally the references) for a plan, as data. Every rule is checked first — roles, product references, end frames, prompt length and forbidden words, and that the slots rebuild the script word for word — and ALL faults are answered at once. The proposal is stored WHOLE only when no blocking fault is left; otherwise nothing changes. It replaces the plan's slots. Waits for a person to confirm the script. From an agent, a slot a person approved work on may not be removed, nor its kind, prompts, models or words changed (FORBIDDEN), and a stored change after a person passed the plan gate puts that gate back to waiting (reopenedGate) — the person passes it again.",
       params: z.object({
@@ -174,6 +175,7 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
   ctx.commands.register(
     {
       name: "plan.patch",
+      risk: "change",
       title: "Patch a plan",
       description: "Change a plan's slots or references with small ops: setSlot (change some fields), addSlot (optionally after a slot), removeSlot, moveSlot (to an index), setReference (add or replace), removeReference. The result is checked like a proposal and stored only when valid. One call is one undo step (Ctrl+Z in the Storyboard). Waits for a person to confirm the script. The same rules for a person's yes as plan.propose: an approved slot's kind, prompts, models and words are the person's, and an agent's change after the plan gate re-opens it.",
       params: z.object({

@@ -18,6 +18,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "settings.describe",
+      risk: "read",
       title: "Describe settings",
       description: "Every declared setting of one plugin (or all): the spec the form is built from, the current non-secret values, and for each secret only whether it is set.",
       params: z.object({ pluginId: z.string().optional().describe("one plugin, or every plugin when omitted") }),
@@ -33,6 +34,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "settings.get",
+      risk: "read",
       title: "Read a setting",
       description: "The effective value of one non-secret setting (stored, else its default). For a secret it answers only { set: true|false } — the value never leaves the store.",
       params: z.object(Target),
@@ -53,6 +55,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "settings.set",
+      risk: "change",
       title: "Change a setting",
       description: "Set one non-secret setting (string, number, boolean or an enum option — validated against its spec). Secrets are refused here: the Settings tab sets them with secrets.set.",
       params: z.object({
@@ -81,6 +84,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "secrets.set",
+      risk: "change",
       title: "Store a secret",
       description: "Store a secret setting (API key, token). The value goes to the OS keychain (or the unencrypted dev fallback) and is masked in the action log.",
       params: z.object({ ...Target, secret: z.string().min(1).describe("the secret value (masked everywhere)") }),
@@ -102,6 +106,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "secrets.clear",
+      risk: "change",
       title: "Forget a secret",
       description: "Delete one stored secret; the plugin sees CONFIG_MISSING until it is set again.",
       params: z.object(Target),
@@ -122,6 +127,7 @@ export function registerSettingsCommands(bus: CommandBus): void {
     bus,
     {
       name: "secrets.has",
+      risk: "read",
       title: "Is a secret set?",
       description: "Whether a secret setting has a stored value (never the value itself), and whether the store is the OS keychain.",
       params: z.object(Target),

@@ -12,6 +12,7 @@
  */
 import { z } from "zod";
 import { KernelError } from "../../kernel/protocol/errors";
+import { roleAllows } from "../../kernel/protocol/agentRoles";
 import type { Recipe, RecipesPersistence } from "../../kernel/services/recipesStore";
 import { applyTemplate, BUILT_IN_RECIPES, createIdbRecipesPersistence, expandBuiltIn, templateParams } from "../../kernel/services/recipesStore";
 import type { CommandBus } from "../../kernel/commands/bus";
@@ -48,6 +49,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.list",
+      risk: "read",
       title: "List recipes",
       description: "Every recipe — built-ins plus saved ones — with its placeholder params. Apply one with recipes.apply.",
       params: z.object({}),
@@ -72,9 +74,10 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.apply",
+      risk: "change",
       title: "Apply recipe",
       description:
-        "Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps.",
+        "Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps its role allows.",
       params: z.object({
         id: z.string().describe("recipe id from recipes.list"),
         params: z.record(z.string(), z.unknown()).optional().describe("values for the recipe's placeholders"),
@@ -108,6 +111,19 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
         if (cctx.source === "agent" && bus.getSpec(step.name)?.agentVisible !== true) {
           return failedAt(i, step.name, { code: "FORBIDDEN", message: `"${step.name}" is not agent-dispatchable` });
         }
+        // The same wall for the caller's ROLE (FR-CHK-09): a recipe may hold steps a person or another session ran, so a
+        // planner must not replay plan.generate, nor a maker plan.patch, through it. The words are the agent door's own.
+        const role = cctx.agent?.role ?? null;
+        const risk = bus.getSpec(step.name)?.risk ?? "change";
+        if (role !== null && !roleAllows(role, step.name, risk)) {
+          return failedAt(i, step.name, {
+            code: "FORBIDDEN",
+            message: `This connection is the ${role}; a ${role} may not run ${step.name} (${risk}).`,
+            detail: `Step ${i + 1} of ${steps.length} of the recipe; the steps before it ran.`,
+            meaning: `The ${role} role limits what this connection may dispatch, inside a recipe too.`,
+            next: `Leave ${step.name} to a person or to a connection with another role (open a new connection, then briefing { role }).`,
+          });
+        }
         // A missing param mid-recipe reports the SAME partial-progress shape a
         // failing step does — steps 1..i already ran and the caller must know.
         let resolved: unknown;
@@ -131,6 +147,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.save",
+      risk: "change",
       title: "Save recipe from log",
       description:
         "Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked <secret> or were shortened by the log (strings over 200 chars) — replaying either would corrupt data.",
@@ -179,6 +196,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.delete",
+      risk: "change",
       title: "Delete recipe",
       description: "Delete a saved recipe. Built-ins cannot be deleted.",
       params: z.object({ id: z.string().describe("recipe id from recipes.list") }),

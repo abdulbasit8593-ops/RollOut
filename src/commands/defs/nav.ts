@@ -21,6 +21,7 @@ export function registerNavCommands(bus: CommandBus): void {
     bus,
     {
       name: "nav.search",
+      risk: "read",
       title: "Find nodes",
       description: "Find nodes on the open canvas the way the Navigator's search box does: every word must appear (any order, case-insensitive) in the node's display name, prompt, type, file name or note text. Returns the matching node ids in the Navigator's tree order (a generator, then its cards); an empty query matches nothing.",
       params: z.object({ query: z.string().describe("one or more words, e.g. 'sunset drone'") }),
@@ -41,6 +42,7 @@ export function registerNavCommands(bus: CommandBus): void {
     bus,
     {
       name: "nav.select",
+      risk: "change",
       title: "Select nodes",
       description: "Change the canvas selection: replace it with these nodes (the Navigator's arrow keys), add them (a Shift-click range), or toggle each one (a Ctrl-click). Not undoable — selection never is. NOT_FOUND when an id is not on the open canvas.",
       params: z.object({ nodeIds: NodeIdsSchema, mode: z.enum(["replace", "add", "toggle"]).default("replace").describe("replace (arrow keys) · add (Shift-click range) · toggle (Ctrl-click)") }),
@@ -73,6 +75,7 @@ export function registerNavCommands(bus: CommandBus): void {
     bus,
     {
       name: "nav.focusNode",
+      risk: "change",
       title: "Focus a node",
       description: "Select this one node and glide the canvas to it (a Navigator click, or Enter on the focused row). NOT_FOUND when the id is not on the open canvas.",
       params: z.object({ nodeId: z.string().describe("a node id on the open canvas") }),

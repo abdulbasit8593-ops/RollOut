@@ -6,7 +6,14 @@
 //
 // The server never answers questions itself: it forwards each call to the
 // webview over the Tauri event `agent://request` and waits (max 30 s) for the
-// webview to answer via the `agent_response` command. A "oneshot channel" is a
+// webview to answer via the `agent_response` command.
+//
+// SESSIONS (the agent door v2): every MCP `initialize` answers a fresh
+// `Mcp-Session-Id` header (32 lowercase hex characters, from the same random
+// source as the bearer token). The client sends it back on every call, and the
+// gateway forwards it to the webview as `session` (null when absent), so the
+// app knows WHICH connection is calling — its role and its notices. A session id
+// is not a secret and grants nothing: the bearer token stays the only gate. A "oneshot channel" is a
 // single-use mailbox: the HTTP handler holds the receiving end, and the
 // `agent_response` command drops the webview's answer into the sending end.
 //
@@ -39,6 +46,10 @@ const PORT_TRIES: u16 = 10;
 /// Cap on concurrent forwarded calls — an authenticated client cannot fan
 /// unbounded requests into the webview.
 const MAX_PENDING: usize = 256;
+/// The MCP streamable-HTTP session header (HTTP header names are case-insensitive).
+const SESSION_HEADER: &str = "mcp-session-id";
+/// A forwarded session id longer than this is dropped (treated as none).
+const MAX_SESSION_LEN: usize = 128;
 
 pub struct Shared {
     pub token: String,
@@ -223,6 +234,27 @@ impl GwErr {
             GwErr::Busy => "BUSY",
         }
     }
+    /// The agent's one error shape (FR-AGT-07): what it means, what to do next, whether anything was charged.
+    fn body(&self) -> Value {
+        let (meaning, next, charged) = match self {
+            GwErr::Timeout => (
+                "The app did not answer in time; the call may still be running there.",
+                "Check get_runs and get_action_log before you retry, so nothing runs twice.",
+                "unknown",
+            ),
+            GwErr::Emit(_) => (
+                "The gateway could not reach the app window, so nothing ran.",
+                "Make sure the app window is open, then retry; GET /health says whether the gateway is up.",
+                "no",
+            ),
+            GwErr::Busy => (
+                "Too many calls are waiting in the app, so this one was not sent.",
+                "Wait a moment and retry; call notices with wait instead of polling.",
+                "no",
+            ),
+        };
+        gw_error(self.code(), &self.message(), meaning, next, charged)
+    }
     fn message(&self) -> String {
         match self {
             GwErr::Timeout => format!(
@@ -238,7 +270,7 @@ impl GwErr {
 /// reqId. The PendingGuard removes the map entry on EVERY exit — timeout,
 /// emit failure, success (a no-op then) and, crucially, this future being
 /// dropped because the HTTP client disconnected. Late replies are ignored.
-async fn forward(st: &GwState, method: &str, params: Value) -> Result<Value, GwErr> {
+async fn forward(st: &GwState, method: &str, params: Value, session: Option<&str>) -> Result<Value, GwErr> {
     if st.shared.lock_pending().len() >= MAX_PENDING {
         return Err(GwErr::Busy);
     }
@@ -246,7 +278,7 @@ async fn forward(st: &GwState, method: &str, params: Value) -> Result<Value, GwE
     let (tx, rx) = oneshot::channel();
     st.shared.lock_pending().insert(req_id.clone(), tx);
     let _guard = PendingGuard { shared: &st.shared, req_id: req_id.clone() };
-    let payload = json!({ "reqId": req_id, "method": method, "params": params });
+    let payload = request_payload(&req_id, method, params, session);
     if let Err(e) = st.app.emit("agent://request", payload) {
         return Err(GwErr::Emit(e.to_string()));
     }
@@ -303,16 +335,20 @@ async fn mcp(State(st): State<GwState>, headers: HeaderMap, body: String) -> Res
     let Some(id) = msg.get("id").cloned() else {
         return StatusCode::ACCEPTED.into_response();
     };
+    if method == "initialize" {
+        return initialize_response(id, &params);
+    }
+    let session = session_of(&headers);
+    let session = session.as_deref();
 
     let reply = match method {
-        "initialize" => rpc_ok(id, initialize_result(&params)),
         "ping" => rpc_ok(id, json!({})),
-        "tools/list" => match forward(&st, "tools/list", json!({})).await {
+        "tools/list" => match forward(&st, "tools/list", json!({}), session).await {
             Ok(v) if is_ok(&v) => {
                 rpc_ok(id, v.get("value").cloned().unwrap_or_else(|| json!({ "tools": [] })))
             }
             Ok(v) => rpc_error_data(id, -32603, "tools/list failed in the app", v.get("error").cloned()),
-            Err(e) => rpc_error(id, -32001, &e.message()),
+            Err(e) => rpc_error_data(id, -32001, &e.message(), Some(e.body())),
         },
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
@@ -320,9 +356,9 @@ async fn mcp(State(st): State<GwState>, headers: HeaderMap, body: String) -> Res
             if name.is_empty() || name.starts_with("tools/") {
                 rpc_error(id, -32602, "tools/call needs params.name (a tool name, not a protocol method)")
             } else {
-                match forward(&st, name, args).await {
+                match forward(&st, name, args, session).await {
                     Ok(v) => rpc_ok(id, call_result(&v)),
-                    Err(e) => rpc_error(id, -32001, &e.message()),
+                    Err(e) => rpc_error_data(id, -32001, &e.message(), Some(e.body())),
                 }
             }
         }
@@ -343,30 +379,65 @@ async fn rpc(State(st): State<GwState>, headers: HeaderMap, body: String) -> Res
     let Ok(msg) = serde_json::from_str::<Value>(&body) else {
         return status_json(
             400,
-            json!({ "ok": false, "error": { "code": "BAD_JSON", "message": "body must be JSON" } }),
+            json!({ "ok": false, "error": gw_error("BAD_JSON", "body must be JSON", "The request body is not JSON, so nothing ran.", "Send a JSON body: { \"method\": \"get_state\", \"params\": {} }.", "no") }),
         );
     };
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     if method.is_empty() {
         return status_json(
             400,
-            json!({ "ok": false, "error": { "code": "BAD_REQUEST", "message": "give { method, params? }" } }),
+            json!({ "ok": false, "error": gw_error("BAD_REQUEST", "give { method, params? }", "The request names no tool, so nothing ran.", "Send { \"method\": <a tool name>, \"params\": {} }; tools/list names the tools.", "no") }),
         );
     }
     let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-    match forward(&st, method, params).await {
+    let session = session_of(&headers);
+    match forward(&st, method, params, session.as_deref()).await {
         Ok(v) => status_json(200, v),
-        Err(e) => status_json(
-            200,
-            json!({ "ok": false, "error": { "code": e.code(), "message": e.message() } }),
-        ),
+        Err(e) => status_json(200, json!({ "ok": false, "error": e.body() })),
     }
+}
+
+// ---------- sessions ----------
+
+/// A fresh session id: 32 lowercase hex characters — a v4 UUID without its
+/// dashes, the same random source the bearer token uses (no new crate).
+fn new_session_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
+/// The caller's `Mcp-Session-Id`, when it is a plausible id (visible ASCII
+/// letters, digits, `-` or `_`, at most 128 characters); anything else = none.
+fn session_of(headers: &HeaderMap) -> Option<String> {
+    let v = headers.get(SESSION_HEADER)?.to_str().ok()?.trim();
+    let plausible = !v.is_empty()
+        && v.len() <= MAX_SESSION_LEN
+        && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    plausible.then(|| v.to_string())
+}
+
+/// What `agent://request` carries: the call and the caller's session (null without one).
+fn request_payload(req_id: &str, method: &str, params: Value, session: Option<&str>) -> Value {
+    json!({ "reqId": req_id, "method": method, "params": params, "session": session })
+}
+
+/// `initialize`, answered here with a fresh `Mcp-Session-Id` header.
+fn initialize_response(id: Value, params: &Value) -> Response {
+    let mut r = status_json(200, rpc_ok(id, initialize_result(params)));
+    if let Ok(v) = HeaderValue::from_str(&new_session_id()) {
+        r.headers_mut().insert(SESSION_HEADER, v);
+    }
+    r
 }
 
 // ---------- envelope helpers ----------
 
 fn is_ok(v: &Value) -> bool {
     v.get("ok").and_then(Value::as_bool) == Some(true)
+}
+
+/// The agent's one error shape, for the errors the gateway makes itself.
+fn gw_error(code: &str, message: &str, meaning: &str, next: &str, charged: &str) -> Value {
+    json!({ "code": code, "message": message, "meaning": meaning, "next": next, "charged": charged })
 }
 
 fn initialize_result(params: &Value) -> Value {
@@ -384,7 +455,9 @@ fn initialize_result(params: &Value) -> Value {
 
 /// Wrap the webview's `{ok,value}`/`{ok:false,error}` into an MCP CallToolResult.
 /// Tool failures ride INSIDE the result with `isError` (MCP semantics) — only
-/// transport problems become JSON-RPC errors.
+/// transport problems become JSON-RPC errors. The session's new-notice count
+/// rides in `_meta.notices`, and as a second text block when it is not 0 (the
+/// first block stays the answer's JSON).
 fn call_result(v: &Value) -> Value {
     let ok = is_ok(v);
     let inner = if ok {
@@ -396,6 +469,14 @@ fn call_result(v: &Value) -> Value {
     let mut out = json!({ "content": [ { "type": "text", "text": text } ] });
     if !ok {
         out["isError"] = json!(true);
+    }
+    if let Some(n) = v.get("notices").and_then(Value::as_u64) {
+        out["_meta"] = json!({ "notices": n });
+        if n > 0 {
+            if let Some(content) = out["content"].as_array_mut() {
+                content.push(json!({ "type": "text", "text": format!("notices: {n} new (the notices tool reads them)") }));
+            }
+        }
     }
     out
 }
@@ -568,6 +649,45 @@ mod tests {
         let unknown = initialize_result(&json!({ "protocolVersion": "2099-01-01" }));
         assert_eq!(unknown["protocolVersion"], PROTOCOL_VERSION);
         assert_eq!(known["serverInfo"]["name"], "b-roll-canvas");
+    }
+
+    #[test]
+    fn initialize_answers_a_session_id() {
+        let r = initialize_response(json!(1), &json!({ "protocolVersion": "2025-06-18" }));
+        assert_eq!(r.status(), StatusCode::OK);
+        let id = r.headers().get(SESSION_HEADER).expect("an Mcp-Session-Id header").to_str().unwrap().to_string();
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "lowercase hex: {id}");
+        let again = initialize_response(json!(2), &json!({}));
+        assert_ne!(again.headers().get(SESSION_HEADER).unwrap().to_str().unwrap(), id, "a fresh id per initialize");
+    }
+
+    #[test]
+    fn a_call_forwards_its_session_id() {
+        let mut h = HeaderMap::new();
+        h.insert("Mcp-Session-Id", HeaderValue::from_static("0123456789abcdef0123456789abcdef"));
+        let session = session_of(&h);
+        assert_eq!(session.as_deref(), Some("0123456789abcdef0123456789abcdef"));
+        let p = request_payload("r1", "get_state", json!({}), session.as_deref());
+        assert_eq!(p["session"], "0123456789abcdef0123456789abcdef");
+        assert_eq!(p["reqId"], "r1");
+        assert_eq!(p["method"], "get_state");
+        // no header (or a junk one) = null: the call still goes through, unrestricted
+        let none = request_payload("r2", "get_state", json!({}), session_of(&HeaderMap::new()).as_deref());
+        assert!(none["session"].is_null());
+        let mut junk = HeaderMap::new();
+        junk.insert("mcp-session-id", HeaderValue::from_static("a b<script>"));
+        assert_eq!(session_of(&junk), None);
+    }
+
+    #[test]
+    fn call_result_carries_the_notice_count() {
+        let quiet = call_result(&json!({ "ok": true, "value": 1, "notices": 0 }));
+        assert_eq!(quiet["_meta"]["notices"], 0);
+        assert_eq!(quiet["content"].as_array().unwrap().len(), 1);
+        let news = call_result(&json!({ "ok": true, "value": 1, "notices": 3 }));
+        assert_eq!(news["content"].as_array().unwrap().len(), 2);
+        assert!(news["content"][1]["text"].as_str().unwrap().contains("3"));
     }
 
     #[test]

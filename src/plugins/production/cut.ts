@@ -88,6 +88,7 @@ export function registerCutCommand(ctx: PluginContext, repo: PlanRepo): void {
   ctx.commands.register(
     {
       name: "plan.cut",
+      risk: "change",
       title: "Make the first cut",
       description: "Lay the plan's approved takes end to end on a NEW Studio timeline and open it: the timed slots in script order (hooks first, then the body), for each the approved take of its last part (a b-roll's video), as long as the slot's words. A slot without an approved take is skipped and named in the answer. Refused (NOT_READY) until a person passed the videos gate. Returns the new sequence's id.",
       params: z.object({

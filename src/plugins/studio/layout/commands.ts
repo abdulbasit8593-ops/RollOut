@@ -20,6 +20,7 @@ export function registerLayoutCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "getLayout",
+      risk: "read",
       title: "Read the Studio layout",
       description: "The Studio's dock layout: the preset it came from (null once customised), the tree of splits (row / column with the fraction each child takes) and panes (media, details, player, timeline), the panes in reading order, and the presets on offer.",
       params: z.object({}),
@@ -35,6 +36,7 @@ export function registerLayoutCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setLayout",
+      risk: "change",
       title: "Studio layout preset",
       description: "Arrange the Studio's panes by a preset: capcut (the default — media, details and player across the top, the timeline below), timeline (a tall timeline), player (a big player), classic (the pool left, the player over the details right, the timeline below). The layout picker button at the top right of the Studio tab lists the same presets.",
       params: z.object({ preset: z.enum(LAYOUT_PRESETS.map((p) => p.id) as [string, ...string[]]).describe("a preset id from studio.getLayout") }),
@@ -49,6 +51,7 @@ export function registerLayoutCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setSplit",
+      risk: "change",
       title: "Resize a Studio split",
       description: "Set the fractions of one split of the layout tree (path = child indexes from the root; sizes = one fraction per child, normalised to sum 1, none below 0.1). A divider drag commits this once on release.",
       params: z.object({ path: z.array(z.number().int().min(0)).describe("child indexes from the root to the split; [] = the root split"), sizes: z.array(z.number().positive()).min(2).describe("one fraction per child") }),
@@ -66,6 +69,7 @@ export function registerLayoutCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "swapPanes",
+      risk: "change",
       title: "Swap two Studio panes",
       description: "The two panes trade places in the layout (dragging a pane's title onto another pane does this).",
       params: z.object({ a: paneId, b: paneId }),

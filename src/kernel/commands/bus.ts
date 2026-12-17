@@ -10,7 +10,9 @@
  *       person's yes at the click; NEEDS_APPROVAL otherwise — settled when the handler finishes, released when it fails
  *     → undo:"boundary" ⇒ hooks.snapshot()
  *     → handler(params, ctx)  — active-command flag set for its synchronous window
+ *       (ctx.agent = the calling agent's session + role, from opts.agent; a child dispatched by the handler inherits it)
  *     → optional result parse (BAD_RESULT)
+ *     → a failed paid command whose handler had started: error.charged = "unknown" (unless the thrower said)
  *     → command.completed / command.failed event on the hub (the Terminal subscribes to failures)
  *     → action log (ring 200) — except a command labelled risk:"read": a read leaves no audit line (no ring entry,
  *       so no durable-history row and no Terminal "cmd" line); a FAILED read still emits command.failed (a warning).
@@ -30,6 +32,7 @@ import {
   type UndoMode,
 } from "../protocol/commands";
 import { DERIVED_CANVAS_DETAIL, DERIVED_CANVAS_MESSAGE, KernelError, toKernelError } from "../protocol/errors";
+import type { AgentCall } from "../protocol/agentRoles";
 import type { EventCtx, EventName } from "../protocol/events";
 import { ID_PREFIXES, newId } from "../protocol/ids";
 import { createActionLog, summarizeParams, type ActionLog } from "./actionLog";
@@ -58,6 +61,8 @@ export interface CommandCtx {
   source: CommandSource;
   pluginId?: string;
   ctx: EventCtx;
+  /** the agent that called (session + role) — absent for a person, a plugin or the system; children inherit it */
+  agent?: AgentCall;
   /** child dispatch — the child sees THIS command's id in ctx.commandId */
   dispatch(name: string, params?: unknown): Promise<CommandResult>;
   emit(name: EventName, payload: unknown): void;
@@ -70,6 +75,8 @@ export interface DispatchOptions {
   source?: CommandSource;
   pluginId?: string;
   ctx?: EventCtx;
+  /** the calling agent (the agent door sets it with source "agent"); a handler's children inherit it */
+  agent?: AgentCall;
 }
 
 export interface ActiveCommand {
@@ -140,6 +147,16 @@ function compactCtx(ctx: EventCtx): EventCtx {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(ctx)) if (typeof v === "string") out[k] = v;
   return out as EventCtx;
+}
+
+/**
+ * FR-AGT-07: a paid command whose handler had started (the spend gate gave it a ticket for a price that is not 0) and then
+ * failed may have charged something at the provider — "unknown", unless the thrower said itself. Every other failure charged nothing ("no" is the
+ * agent door's default, so it is not written here).
+ */
+function chargedAfterStart(err: KernelError, ticket: SpendTicket | null): KernelError {
+  if (ticket === null || ticket.quote.amount === 0 || err.charged !== undefined) return err; // a quote of 0 spends nothing
+  return new KernelError(err.code, err.message, err.detail, { ...(err.next !== undefined ? { next: err.next } : {}), ...(err.meaning !== undefined ? { meaning: err.meaning } : {}), charged: "unknown" });
 }
 
 /** The command whose handler is running RIGHT NOW (synchronous window), whichever bus it came from — JS is single-threaded, so one slot is exact. */
@@ -309,7 +326,8 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
         source,
         pluginId: opts.pluginId,
         ctx,
-        dispatch: (childName, childParams) => bus.dispatch(childName, childParams, withSpendCover({ source, pluginId: opts.pluginId, ctx: evCtx }, spendTicket)),
+        ...(opts.agent ? { agent: opts.agent } : {}),
+        dispatch: (childName, childParams) => bus.dispatch(childName, childParams, withSpendCover({ source, pluginId: opts.pluginId, ctx: evCtx, ...(opts.agent ? { agent: opts.agent } : {}) }, spendTicket)),
         emit: (evName, payload) => safeEmit(evName, payload),
         log: (level, text, detail) => hooks.log(level, name, text, detail, evCtx),
       };
@@ -331,13 +349,13 @@ export function createCommandBus(initial?: Partial<BusHooks>, opts: { spend?: Sp
         value = await pending;
       } catch (err) {
         spendTicket?.release(); // a failed paid command frees what it held (NFR-SAFE-02)
-        return fail(toKernelError(err));
+        return fail(chargedAfterStart(toKernelError(err), spendTicket));
       }
       spendTicket?.settle(); // the handler finished: what it held is used
       if (spec.result) {
         const r = spec.result.safeParse(value);
         if (!r.success) {
-          return fail(new KernelError("BAD_RESULT", `"${name}" returned a value that does not match its result schema.`, z.prettifyError(r.error)));
+          return fail(chargedAfterStart(new KernelError("BAD_RESULT", `"${name}" returned a value that does not match its result schema.`, z.prettifyError(r.error)), spendTicket));
         }
       }
       const durationMs = elapsed();

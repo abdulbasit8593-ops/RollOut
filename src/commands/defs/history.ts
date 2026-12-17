@@ -22,6 +22,7 @@ export function registerHistoryCommands(bus: CommandBus): void {
     bus,
     {
       name: "history.undo",
+      risk: "change",
       title: "Undo",
       description: "Undo the last step of the active surface — the canvas, the strip under it or the Studio timeline, whichever was clicked last (Ctrl+Z). Pass surface to name one. A plan edit (the Storyboard's history) is undone only by a person: from an agent it is FORBIDDEN and nothing changes (change a plan with plan.patch).",
       params: Params,
@@ -39,6 +40,7 @@ export function registerHistoryCommands(bus: CommandBus): void {
     bus,
     {
       name: "history.redo",
+      risk: "change",
       title: "Redo",
       description: "Redo the last undone step of the active surface (Ctrl+Shift+Z / Ctrl+Y). Pass surface to name one. A plan edit (the Storyboard's history) is redone only by a person: from an agent it is FORBIDDEN and nothing changes.",
       params: Params,

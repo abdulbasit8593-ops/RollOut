@@ -27,6 +27,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setMasterPromptText",
+      risk: "change",
       title: "Set a master prompt",
       description: "Replace the text of one master prompt of a document — what the prompt picker does for a document. Not undoable, like typing in the field.",
       params: z.object({ docId: z.string().describe("document id"), mpId: z.string().describe("master prompt id"), text: z.string().describe("the new prompt text") }),
@@ -47,6 +48,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.printJson",
+      risk: "change",
       title: "Print document JSON",
       description: "Write the selected document (or the one named) as JSON into the Terminal and return it — what the Terminal's Doc JSON button does.",
       params: z.object({ docId: z.string().optional().describe("a document id; the selected document when omitted") }),
@@ -72,6 +74,7 @@ export function registerBridgeCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.buildCanvases",
+      risk: "change",
       title: "Build canvases from a document",
       description: "Create or refresh the UGC and B-Rolls canvases of a script document in the open project. Canvases that are not open are edited in storage (not undoable); the open one is edited live.",
       params: z.object({ docId: z.string().describe("document id") }),

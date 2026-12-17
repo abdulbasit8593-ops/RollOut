@@ -3,7 +3,10 @@
 // the pure kernel router. In the browser demo this is a no-op: nothing
 // listens, and Settings → Agent says desktop-only.
 import { createAgentBridge } from "../kernel/agent/bridge";
+import { createNoticeBoard, NOTICE_EVENTS } from "../kernel/agent/notices";
 import { commandBus } from "../kernel/commands/bus";
+import { eventHub } from "../kernel/events/hub";
+import type { EventName } from "../kernel/protocol/events";
 import type { DocEntry } from "../kernel/docs/docsIndex";
 import { searchDocs } from "../kernel/docs/docsIndex";
 import { describeNodeTypes } from "../kernel/registry/nodeTypes";
@@ -23,6 +26,10 @@ export async function startAgentBridge(): Promise<void> {
   started = true;
   const { createTauriAgentTransport } = await import("../platform/agentBridge");
 
+  // FR-AGT-09: the notices an agent waits for, made from the hub's events; a session sees its open project's and the shared ones
+  const notices = createNoticeBoard({ projectId: () => useProjects.getState().activeId });
+  for (const name of NOTICE_EVENTS) eventHub.on(name as EventName, (e) => void notices.push(e.name, e.payload, e.ctx));
+
   const deps: AgentToolDeps = {
     getSnapshot: () => kernel.getSnapshot(),
     getRuns: () => kernel.getRuns(),
@@ -32,6 +39,12 @@ export async function startAgentBridge(): Promise<void> {
     dispatch: (name, params, opts) => kernel.dispatch(name, params, opts),
     listCommands: () => commandBus.listCommands(), // unfiltered: the tools tell "unknown" from "forbidden"
     projectOpen: () => useProjects.getState().activeId !== null,
+    openProject: () => {
+      const st = useProjects.getState();
+      const p = st.activeId ? st.projects[st.activeId] : undefined;
+      return p ? { id: p.id, name: p.name } : null;
+    },
+    notices,
     actionLog: () => commandBus.actionLog.entries(),
     actionHistory: async () => (await (await import("../state/historyWiring")).history.tailActions(useProjects.getState().activeId, 2000)) as AgentActionEntry[],
     terminal: () =>
@@ -58,6 +71,7 @@ export async function startAgentBridge(): Promise<void> {
     transport: createTauriAgentTransport(),
     tools: buildAgentTools(deps),
     projectOpen: () => useProjects.getState().activeId !== null,
+    notices,
     // M14: name, outcome and duration only — never params, never the token.
     // The method string comes from the wire (any /rpc caller): collapse
     // whitespace and cap it so nobody forges terminal lines or floods the ring.

@@ -170,6 +170,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addItemToCanvas",
+      risk: "change",
       title: "Add Library item to canvas",
       description: "Drop a Library clip or image onto the open canvas at the screen centre as a ready asset card that remembers its Library twin.",
       params: z.object({ itemId }),
@@ -185,6 +186,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "assignItemFrame",
+      risk: "change",
       title: "Use Library image as frame / ingredient",
       description: "Use a Library image as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first.",
       params: z.object({ itemId, slot: z.enum(["first", "last", "ingredient"]).describe("frame slot, or ingredient") }),
@@ -204,6 +206,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "screenshotToCanvas",
+      risk: "change",
       title: "Place screenshot beside its video",
       description: "After a screenshot was taken from a clip and ingested into the Library, place it as an image card in the row to the right of that clip on the open canvas. nodeId is null when the clip is not on this canvas.",
       params: z.object({
@@ -228,6 +231,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "sendNodeToLibrary",
+      risk: "change",
       title: "Send to Library",
       description: "File a ready media card — a generated clip or image, an uploaded video or image, an audio card — into the Library under a Canvas · <name> root (one identity per bytes, whichever door); the card's #tags and @categories file with it. Returns the Library item id (the same id when the bytes were filed before) — library.setItemMeta / setItemEdit / docs.assignClip take it. The Inspector's Details tab offers it for anything not in the Library yet.",
       params: z.object({ nodeId: z.string().describe("a ready genVideo / genImage card or a ready asset node id") }),
@@ -258,6 +262,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setItemEdit",
+      risk: "change",
       title: "Set a Library clip's trim and speed",
       description: "Set the playable window (In/Out, seconds of the original clip) and the speed of ONE Library video — non-destructive metadata the preview and Export B-Rolls honour. The whole clip at 1× clears the edit. Not undoable — the Library keeps no history.",
       params: z.object({
@@ -288,6 +293,7 @@ export function registerLibraryCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setItemMeta",
+      risk: "change",
       title: "Set a Library item's metadata",
       description: "Change the name, description, categories, tags, stars or colour label of ONE Library item — only the fields given change. Not undoable — the Library keeps no history.",
       params: z.object({

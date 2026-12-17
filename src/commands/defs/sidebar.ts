@@ -26,6 +26,7 @@ export function registerSidebarCommands(bus: CommandBus): void {
     bus,
     {
       name: "sidebar.setPanel",
+      risk: "change",
       title: "Open a sidebar panel",
       description: "Open this panel in the left dock (navigator, lines, library, or a plugin's). NOT_FOUND names the registered ids.",
       params: z.object({ id: z.string().describe("a registered sidebar panel id") }),
@@ -45,6 +46,7 @@ export function registerSidebarCommands(bus: CommandBus): void {
     bus,
     {
       name: "sidebar.toggle",
+      risk: "change",
       title: "Collapse / expand the sidebar",
       description: "Without an id: collapse the left dock, or expand it to the panel that was open last. With an id: open that panel, or collapse the dock when it is already the open one (the strip button's behaviour).",
       params: z.object({ id: z.string().optional().describe("a registered sidebar panel id; omit to collapse / expand") }),

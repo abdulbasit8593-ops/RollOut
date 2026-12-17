@@ -125,6 +125,7 @@ export function registerRunChecksCommand(ctx: PluginContext, repo: PlanRepo): vo
   ctx.commands.register(
     {
       name: "plan.runChecks",
+      risk: "change",
       title: "Check a plan's takes",
       description: "Run the checks the playbook names for each part (a b-roll video: startFrame, mediaShape, noSpeech) on the plan's takes that arrived with a copy on disk — all of them, or the takeIds given — through the verify plugin's check.run. Answers at once with how many verdicts are queued; they arrive as check.verdict events (check.verdicts reads them). plan.generate runs this on every take it makes. With the verify plugin off it answers queued 0 and a note.",
       params: z.object({

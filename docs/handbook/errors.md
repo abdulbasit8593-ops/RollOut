@@ -23,6 +23,7 @@ KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "wha
 - `message` is what a card or an agent shows — it **never** contains the code.
 - `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the Google Flow provider's `NETWORK` checklist is the house style). The Terminal prints it under the line.
 - `toJSON()` gives the plain wire shape (never the stack unless it was put in `detail`), so a snapshot of the action log or the run registry is always serializable.
+- For agents, a fourth argument `{ next?, meaning?, charged? }` says what to do now, what the error means and whether credits were spent (`no` / `yes` / `unknown`); `toJSON()` carries them only when set. An agent always receives all three: the agent door fills what is missing from one table, `guideFor(code)` in `src/kernel/agent/errorGuide.ts`, which covers every soft code below — a new soft code gets a row there. The bus sets `charged: "unknown"` on a failed paid command whose handler started under a price above 0.
 
 ## Normalizing: `toKernelError(err)`
 

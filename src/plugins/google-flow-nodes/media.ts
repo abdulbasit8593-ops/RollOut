@@ -113,6 +113,7 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "uploadMedia",
+      risk: "outward",
       title: "Upload to Google Flow",
       description: "Upload an image card into the open Google Flow project (FlowPilot's upload-media) and remember its Flow media id on the card, so later generations attach it by id instead of uploading again.",
       params: z.object({ nodeId: z.string().describe("an image card: a ready asset image or a generated image") }),
@@ -171,6 +172,7 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "downloadOptions",
+      risk: "outward",
       title: "Google Flow download options",
       description: "What Google Flow's Download menu offers for a card that came from Flow: the qualities (1K / 2K / 4K for images, 720p / 1080p / 4K for videos) and which cost credits.",
       params: z.object({ nodeId: z.string() }),
@@ -264,6 +266,7 @@ export function registerFlowMediaCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pickDownload",
+      risk: "outward",
       title: "Download from Google Flow…",
       description: "Open the quality menu for a card that came from Google Flow (UI only — asks flow.downloadOptions, then flow.downloadMedia).",
       params: z.object({ nodeId: z.string(), x: z.number(), y: z.number() }),

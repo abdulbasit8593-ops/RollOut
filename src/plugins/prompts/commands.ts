@@ -22,6 +22,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "sendImageToCanvas",
+      risk: "change",
       title: "Copy prompt image to canvas",
       description: "Drop one of a prompt's example images onto the open canvas as a ready image card, then show the Canvas tab.",
       params: z.object({
@@ -48,6 +49,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pickForGenerator",
+      risk: "change",
       title: "Apply prompt to generator",
       description: "Replace a generator's prompt with the given text (one undo step).",
       params: z.object({ genId: z.string().describe("imageGen or videoGen node id"), text: z.string().describe("prompt text") }),
@@ -65,6 +67,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "openPicker",
+      risk: "change",
       title: "Pick a prompt",
       description: "Open the prompt picker for a generator ({ genId, kind }) or a document's master prompt ({ mp: { docId, mpId }, kind }); the pick is applied through prompts.pickForGenerator or docs.setMasterPromptText.",
       params: PickerRequest,
@@ -78,6 +81,7 @@ export function registerPromptsCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "closePicker",
+      risk: "change",
       title: "Close the prompt picker",
       description: "Dismiss the prompt picker without picking.",
       params: z.object({}),

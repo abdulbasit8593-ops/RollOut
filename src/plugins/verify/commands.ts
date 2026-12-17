@@ -68,6 +68,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
   ctx.commands.register(
     {
       name: "check.run",
+      risk: "change",
       title: "Run checks on takes",
       description: "Run the checks that apply on the given subjects (a take with a disk path and what is expected of it). ONE run for the whole call; every (subject × check) gets a verdict — PASS, FAIL, UNSURE or NOT_CHECKED (the worker was missing, the check timed out, the file is gone). Answers at once with the run id and how many verdicts are queued; read them with check.verdicts.",
       params: z.object({
@@ -142,6 +143,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
   ctx.commands.register(
     {
       name: "check.seed",
+      risk: "change",
       title: "Seed known examples",
       description: "From approved takes, make known examples: for every check that applies, a good example expecting PASS; and bad copies with a planted fault (black, freeze, cut — made by the worker, mediaShape must FAIL them; wrongStart — the clip paired with another subject's start frame, startFrame must FAIL it). Needs the worker for the planted faults. Answers how many examples were created.",
       params: z.object({
@@ -189,6 +191,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
   ctx.commands.register(
     {
       name: "check.addExamples",
+      risk: "change",
       title: "Add known examples",
       description: "Store known examples a caller built (for instance a clip a kit flagged as bad, expecting FAIL). Each names the check, the answer it should give, the kind and the subject.",
       params: z.object({
@@ -221,6 +224,7 @@ export function registerCheckCommands(ctx: PluginContext, repo: VerifyRepo, getI
   ctx.commands.register(
     {
       name: "check.calibrate",
+      risk: "change",
       title: "Calibrate a check",
       description: "Run one check on all its known examples (ONE run) and store how many good and bad examples it got right, how many it was unsure of or could not check, and which bad examples it let through. check.list then shows this as the check's accuracy. Answers at once with the run id.",
       params: z.object({ checkId: z.string().describe("the check id (check.list)") }),

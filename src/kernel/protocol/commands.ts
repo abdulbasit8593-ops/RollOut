@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { KernelError, KernelErrorSchema, type KernelErrorLike } from "./errors";
 import { EventCtxSchema, type EventCtx } from "./events";
+import { AGENT_ROLES, type AgentCall } from "./agentRoles";
 
 export const COMMAND_SOURCES = ["ui", "keyboard", "agent", "plugin", "system"] as const;
 export type CommandSource = (typeof COMMAND_SOURCES)[number];
@@ -97,6 +98,8 @@ export interface CommandInvocation {
   ts: number;
   /** correlation — set when a handler re-dispatches (parent command id lives in ctx.commandId) */
   ctx?: EventCtx;
+  /** the agent that called (its session and role) — absent for a person or the system; a child command inherits its parent's */
+  agent?: AgentCall;
 }
 
 export type CommandResult =
@@ -121,6 +124,10 @@ export const CommandInvocationSchema = z.object({
   pluginId: z.string().optional().describe("set when source is plugin"),
   ts: z.number().describe("Date.now() at dispatch"),
   ctx: EventCtxSchema.optional().describe("correlation ids (parent command, run, node…)"),
+  agent: z
+    .object({ session: z.string().nullable().describe("the agent's session id (one MCP connection); null = none"), role: z.enum(AGENT_ROLES).nullable().describe("the role the session took; null = none") })
+    .optional()
+    .describe("the calling agent, when an agent called"),
 });
 
 export const CommandResultSchema = z.discriminatedUnion("ok", [

@@ -14,6 +14,7 @@ export function registerThemeCommands(bus: CommandBus): void {
     bus,
     {
       name: "theme.list",
+      risk: "read",
       title: "List themes",
       description: "Every registered theme (built-in and plugin-contributed) and which one is active.",
       params: z.object({}),
@@ -29,6 +30,7 @@ export function registerThemeCommands(bus: CommandBus): void {
     bus,
     {
       name: "theme.set",
+      risk: "change",
       title: "Apply a theme",
       description: "Apply a registered theme to the whole app (its token map goes onto :root — edges, minimap and timeline repaint too) and remember it across restarts.",
       params: z.object({ id: z.string().describe("theme id, e.g. default or forest (theme.list)") }),

@@ -20,7 +20,7 @@ const canvasIdResult = z.object({ canvasId: z.string().nullable().describe("the 
 export function registerWorkspaceCommands(bus: CommandBus): void {
   reg(
     bus,
-    { name: "workspace.createCanvas", title: "New canvas", description: "Create an empty canvas in the open project and switch to it.", params: z.object({}), result: canvasIdResult, undo: "none", availableWhen: "projectOpen", agentVisible: true },
+    { name: "workspace.createCanvas", risk: "change", title: "New canvas", description: "Create an empty canvas in the open project and switch to it.", params: z.object({}), result: canvasIdResult, undo: "none", availableWhen: "projectOpen", agentVisible: true },
     async () => {
       await createCanvas();
       return { canvasId: canvasStore.getState().id };
@@ -31,6 +31,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.switchCanvas",
+      risk: "change",
       title: "Switch canvas",
       description: "Open another canvas of this project (the current one autosaves first). Undo history does not carry across canvases.",
       params: z.object({ canvasId: z.string().describe("a canvas id from workspace.list") }),
@@ -48,7 +49,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "workspace.duplicateCanvas", title: "Duplicate canvas", description: "Copy the open canvas (nodes, edges, viewport) into a new canvas right after it and open the copy.", params: z.object({}), result: canvasIdResult, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "workspace.duplicateCanvas", risk: "change", title: "Duplicate canvas", description: "Copy the open canvas (nodes, edges, viewport) into a new canvas right after it and open the copy.", params: z.object({}), result: canvasIdResult, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     async () => {
       await duplicateActiveCanvas();
       return { canvasId: canvasStore.getState().id };
@@ -59,6 +60,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.deleteCanvas",
+      risk: "change",
       title: "Delete canvas",
       description:
         "Delete the open canvas. mode safe: first move its nodes and edges onto the nearest canvas of this project that is not drawn from a plan, re-file its Library clips there and open it (refused when the project has only this canvas, REJECTED when every other canvas is drawn from a plan). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history.",
@@ -88,6 +90,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.renameCanvas",
+      risk: "change",
       title: "Rename canvas",
       description: "Rename the open canvas (saved immediately; not undoable).",
       params: z.object({ name: z.string().trim().min(1).max(200).describe("new name") }),
@@ -102,6 +105,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.jumpToCanvas",
+      risk: "change",
       title: "Jump to canvas N",
       description: "Open the N-th canvas of the tab strip (1-based).",
       params: z.object({ index: z.number().int().min(1).describe("1-based tab position") }),
@@ -120,6 +124,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.cycleCanvas",
+      risk: "change",
       title: "Next / previous canvas",
       description: "Open the next (1) or previous (-1) canvas, wrapping around.",
       params: z.object({ dir: z.union([z.literal(1), z.literal(-1)]).describe("1 = next, -1 = previous") }),
@@ -135,6 +140,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.exportCanvasJson",
+      risk: "change",
       title: "Export canvas as JSON",
       description: "Write the open canvas (nodes, edges, viewport) as one JSON file through a save dialog (a download in the browser). Drop the file on any canvas to load it as a new canvas. The bytes of generated clips stay in this machine's store — the file points at them.",
       params: z.object({}),
@@ -170,6 +176,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.importCanvasJson",
+      risk: "change",
       title: "Import a canvas from JSON",
       description: "Load a canvas exported as JSON (workspace.exportCanvasJson, or any saved canvas document) as a NEW canvas in the open project, right after the open one, and switch to it. The canvas keeps its cards and connections; a generated clip plays when its bytes are in this machine's store.",
       params: z.object({ json: z.string().min(2).describe("the file's text") }),
@@ -195,6 +202,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
     bus,
     {
       name: "workspace.list",
+      risk: "read",
       title: "List canvases",
       description: "The canvases of the open project in tab order, plus which one is open. A canvas drawn from a plan carries derivedFrom { planId, section }: it refuses commands that add or remove cards or arrows (change the plan instead).",
       params: z.object({}),
