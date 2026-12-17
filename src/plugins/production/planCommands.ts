@@ -19,6 +19,13 @@
  *   - an agent's stored change after a person passed the plan gate puts that
  *     gate back to waiting (requested by the agent): the person looks at the
  *     plan again before anything more is made.
+ *
+ * A change to a slot ANOTHER agent session claimed is BUSY (claims.ts); a
+ * person is never blocked. The app's own flags (a slot's `needsPerson`, a
+ * reference's `faulty`) are carried over, never set or cleared by an edit
+ * (`carryAppFlags`). After the check, every fault that names a knowledge rule
+ * is counted as that rule FIRING (`noteRulesFired`, ruleCounts.ts);
+ * `plan.validate` is a read and counts nothing.
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
@@ -26,12 +33,15 @@ import { KernelError } from "../../kernel/protocol/errors";
 import type { CommandSource } from "../../kernel/protocol/commands";
 import { KnowledgeRecordSchema, ReferenceSchema, SlotSchema, type KnowledgeRecord, type Mark, type Plan, type Slot } from "../../kernel/protocol/harness";
 import { manifest } from "./manifest";
-import { applyOps, PlanOpSchema, renumberSlots, type PlanOp } from "./planOps";
+import { applyOps, carryAppFlags, changedSlotIds, PlanOpSchema, renumberSlots, type PlanOp } from "./planOps";
 import { armPlanHistory, recordPlanEdit, snapshotOf } from "./planHistory";
 import { openProjectOf, planOf as planInProject } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { PLAN_STAGE, latestStateMark } from "./stages";
 import { FAULT_CODES, isBlocking, validatePlan, type Fault } from "./validate";
+import { checkClaims } from "./claims";
+import { noteRulesFired } from "./ruleCounts";
+import type { AgentCall } from "../../kernel/protocol/agentRoles";
 
 const isPerson = (source: CommandSource): boolean => source === "ui" || source === "keyboard";
 /** the refusal for an agent that would remove or rewrite a slot a person approved work on */
@@ -87,7 +97,7 @@ const OutcomeSchema = z.object({
 });
 
 export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): () => void {
-  type Cctx = { source: CommandSource; ctx?: { projectId?: string } };
+  type Cctx = { source: CommandSource; agent?: AgentCall; ctx?: { projectId?: string } };
   /** a plan of the OPEN project only (planOf.ts): another project's plan is NOT_FOUND */
   const planOf = (planId: string, cctx: Cctx): Promise<Plan> => planInProject(repo, planId, openProjectOf(ctx, cctx));
 
@@ -133,8 +143,11 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
     let outcome: { ok: boolean; faults: Fault[]; stored: boolean; reopenedGate?: string } = { ok: false, faults: [], stored: false };
     await repo.updatePlan(planId, (plan) => {
       refuseIfLocked(plan);
-      const next = build(plan);
+      // the app's own flags (needsPerson, faulty) are not the proposal's to set or clear
+      const next = carryAppFlags(plan, build(plan));
       if (!person) refuseRewrites(plan.slots, next.slots, guarded);
+      // a slot another agent claimed is theirs: changing it is BUSY (a person is never blocked)
+      checkClaims(planId, changedSlotIds(plan.slots, next.slots), cctx.agent);
       const slots = renumberSlots(next.slots);
       const verdict = judge(plan, slots, next.references, rules);
       if (!verdict.ok) {
@@ -150,6 +163,8 @@ export function registerPlanEditCommands(ctx: PluginContext, repo: PlanRepo): ()
       const gates = reopen ? { ...plan.gates, [PLAN_STAGE]: { state: "waiting" as const, requestedBy: "agent" as const, requestedAt: Date.now() } } : plan.gates;
       return { ...plan, slots, references: next.references, gates };
     });
+    // a rule that raised a fault FIRED (stored or refused); the knowledge plugin counts each plan · fault · slot once
+    await noteRulesFired(ctx, planId, outcome.faults);
     return outcome;
   };
 

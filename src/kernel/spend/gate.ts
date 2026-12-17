@@ -16,6 +16,7 @@
  * unit, a click approves in it, and a paid parent's cover reaches only children priced in the same unit.
  */
 import { PRICE_UNITS, type CommandSource, type CommandSpec, type PriceCtx, type PriceQuote, type PriceUnit } from "../protocol/commands";
+import type { AgentCall } from "../protocol/agentRoles";
 import { KernelError } from "../protocol/errors";
 import type { EventCtx } from "../protocol/events";
 import { formatPrice, needsApprovalError, type SpendBook } from "./spendBook";
@@ -50,6 +51,8 @@ export interface SpendGateArgs {
   spec: CommandSpec<unknown, unknown>;
   params: unknown;
   source: CommandSource;
+  /** the calling agent, handed to the price function (a price may refuse what this caller may not do) */
+  agent?: AgentCall;
   ctx: EventCtx;
   book: SpendBook;
   /** the cover of the paid command whose handler dispatched this one, if any */
@@ -90,7 +93,7 @@ function draw(cover: SpendCover, q: PriceQuote): boolean {
 /** Throws the refusal (NEEDS_APPROVAL, REJECTED, or the price function's own error); the bus turns it into a value. */
 export async function passSpendGate(a: SpendGateArgs): Promise<SpendTicket> {
   const projectId = a.ctx.projectId ?? null;
-  const priceCtx: PriceCtx = { ...(a.ctx.projectId ? { projectId: a.ctx.projectId } : {}), ...(a.ctx.canvasId ? { canvasId: a.ctx.canvasId } : {}), source: a.source };
+  const priceCtx: PriceCtx = { ...(a.ctx.projectId ? { projectId: a.ctx.projectId } : {}), ...(a.ctx.canvasId ? { canvasId: a.ctx.canvasId } : {}), source: a.source, ...(a.agent ? { agent: a.agent } : {}) };
   const priceOf = async () => normalize(a.spec.price ? await a.spec.price(a.params, priceCtx) : null, a.spec.title);
 
   const ticket = (quote: PriceQuote, holdId: string | null, clickApprovalId?: string): SpendTicket => {

@@ -3,7 +3,10 @@
  * It makes the plan repository over `broll-production` (opened LAZILY, on the
  * first command — activation never touches IndexedDB), adds the Storyboard
  * tab and the Inspector's "From the plan" section (cards drawn from a plan),
- * registers the plan.* commands, keeps the tab's feed moving on
+ * registers the plan.* commands (notes, the brief, claims, repairs and faulty
+ * references among them), counts the rules that fire and break (ruleCounts.ts),
+ * places a recovered paid request as takes (resume.ts), keeps the tab's feed
+ * moving on
  * `plan.changed` and on a project switch, and — inside the desktop app —
  * reads the user's own playbooks from `<appData>/playbooks/` in the
  * background, registered while the plugin lives.
@@ -18,6 +21,12 @@ import { registerReviewCommands } from "./review";
 import { registerBriefing } from "./briefing";
 import { registerPlanEditCommands } from "./planCommands";
 import { registerGenerateCommands } from "./generate";
+import { armNeedsPersonClear, registerRepairCommand } from "./repair";
+import { registerClaimCommands } from "./claims";
+import { registerNoteCommands } from "./notes";
+import { registerFaultyCommands } from "./faulty";
+import { armRuleCounts } from "./ruleCounts";
+import { armPlanResume } from "./resume";
 import { registerCanvasCommands } from "./canvasCommands";
 import { registerPlaybook, userPlaybooks, playbookProjectCategories } from "./playbooks";
 import { setPlaybookCategories } from "../../projects/categorySource";
@@ -40,7 +49,14 @@ export const activate: Activate = (ctx) => {
   registerReviewCommands(ctx, repo);
   const offBriefing = registerBriefing(ctx, repo);
   const offPlanEdit = registerPlanEditCommands(ctx, repo);
-  registerGenerateCommands(ctx, repo);
+  const maker = registerGenerateCommands(ctx, repo);
+  registerRepairCommand(ctx, repo, maker);
+  const offClaims = registerClaimCommands(ctx, repo);
+  registerNoteCommands(ctx, repo);
+  registerFaultyCommands(ctx, repo);
+  const offRuleCounts = armRuleCounts(ctx, repo);
+  const offNeedsPerson = armNeedsPersonClear(ctx, repo);
+  const offResume = armPlanResume(ctx, repo);
   registerCanvasCommands(ctx, repo);
   // "From the plan" on every card the plan drew; a section that cannot register (an id another host still holds)
   // costs the Inspector one section, never the plan's commands
@@ -77,6 +93,10 @@ export const activate: Activate = (ctx) => {
     offCategories();
     offBriefing();
     offPlanEdit();
+    offClaims();
+    offRuleCounts();
+    offNeedsPerson();
+    offResume();
     for (const off of userOnes.splice(0)) off();
   };
 };

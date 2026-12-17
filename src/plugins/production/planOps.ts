@@ -56,6 +56,48 @@ export function renumberSlots(slots: Slot[]): Slot[] {
   return renumber([...slots].sort((a, b) => a.order - b.order));
 }
 
+/**
+ * The flags the APP keeps on a plan — a slot's `needsPerson` (plan.repair) and a reference's `faulty`
+ * (plan.markReferenceFaulty) — are not plan edits: a proposal, a patch or an undo never sets or clears them. This copies
+ * them from what is stored (`prev`) onto `next`, by id; a slot or reference that is new has none.
+ */
+export function carryAppFlags<T extends Editable>(prev: Editable, next: T): T {
+  const slotFlag = new Map(prev.slots.map((s) => [s.id, s.needsPerson]));
+  const refFlag = new Map(prev.references.map((r) => [r.id, r.faulty]));
+  const slots = next.slots.map((s) => {
+    const { needsPerson: _drop, ...rest } = s;
+    const flag = slotFlag.get(s.id);
+    return flag ? { ...rest, needsPerson: structuredClone(flag) } : (rest as Slot);
+  });
+  const references = next.references.map((r) => {
+    const { faulty: _drop, ...rest } = r;
+    const flag = refFlag.get(r.id);
+    return flag ? { ...rest, faulty: structuredClone(flag) } : (rest as Reference);
+  });
+  return { ...next, slots, references };
+}
+
+/** JSON with sorted keys: two values with the same entries compare equal whatever their key order */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "null";
+}
+
+/** the ids of the slots an edit adds, removes or changes (its place in the order and the app's flags do not count) */
+export function changedSlotIds(before: readonly Slot[], after: readonly Slot[]): string[] {
+  const body = (s: Slot): string => {
+    const { order: _o, needsPerson: _n, ...rest } = s;
+    return stableJson(rest);
+  };
+  const was = new Map(before.map((s) => [s.id, body(s)]));
+  const now = new Map(after.map((s) => [s.id, body(s)]));
+  const out = new Set<string>();
+  for (const [id, b] of now) if (was.get(id) !== b) out.add(id);
+  for (const id of was.keys()) if (!now.has(id)) out.add(id);
+  return [...out];
+}
+
 /** a copy of `plan` with the ops applied in order; throws BAD_PARAMS for an op that names a slot the plan does not have */
 export function applyOps<T extends Editable>(plan: T, ops: PlanOp[]): T {
   let slots = structuredClone(plan.slots);

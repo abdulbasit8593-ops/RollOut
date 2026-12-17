@@ -121,3 +121,21 @@ export function canMake(plan: Plan, slotId: string, part: PartKind, takes: reado
   }
   return { ok: true };
 }
+
+/** When a PERSON last marked this part of this slot (any mark a person made: approve, pick, redo, reject, clear …); undefined = never. */
+export function lastPersonMarkAt(marks: readonly Mark[], slotId: string, part: PartKind): number | undefined {
+  let at: number | undefined;
+  for (const m of marks) if (m.slotId === slotId && m.part === part && m.by === "person" && (at === undefined || m.at > at)) at = m.at;
+  return at;
+}
+
+/**
+ * Does this part of the slot wait for a person (FR-CHK-10)? The slot carries a `needsPerson` flag for the part (an agent
+ * used its repairs) and no person has marked the part since the flag was set. An agent may not make it; a person may.
+ */
+export function waitsForPerson(slot: Slot, part: PartKind, marks: readonly Mark[]): boolean {
+  const flag = slot.needsPerson?.find((f) => f.part === part);
+  if (!flag) return false;
+  const seen = lastPersonMarkAt(marks, slot.id, part);
+  return seen === undefined || seen < flag.at;
+}
