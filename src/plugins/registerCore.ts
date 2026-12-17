@@ -22,6 +22,7 @@ import * as knowledge from "./knowledge";
 import * as verify from "./verify";
 import * as production from "./production";
 import * as replay from "./replay";
+import * as falProvider from "./fal-provider";
 
 export interface CorePlugin {
   manifest: PluginManifest;
@@ -33,7 +34,7 @@ export interface CorePlugin {
  * The harness plugins come last: knowledge → verify → production → replay — replay registers ITS provider after the existing one,
  * so the existing provider stays the active one (gen-kit uses the first registered).
  */
-export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes, pythonModels, sequenceNode, knowledge, verify, production, replay]; // PY-3: the local model nodes; the timeline under the canvas is the Studio's; the sequence card (2026-09-17)
+export const CORE_PLUGINS: CorePlugin[] = [processes, prompts, settings, terminal, docsHub, studio, library, googleFlowNodes, pythonModels, sequenceNode, knowledge, verify, production, replay, falProvider]; // PY-3: the local model nodes; the timeline under the canvas is the Studio's; the sequence card (2026-09-17)
 
 export const DISABLED_CORE_PLUGINS = new Set<string>();
 

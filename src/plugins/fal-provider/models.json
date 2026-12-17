@@ -1,0 +1,62 @@
+[
+  {
+    "id": "gpt-image-edit",
+    "wireId": "openai/gpt-image-2.6/flare/edit",
+    "kind": "image",
+    "label": "GPT Image 2.6 (with references)",
+    "tier": "premium",
+    "capabilities": {
+      "aspects": ["9:16", "16:9", "1:1", "3:4", "4:3"],
+      "frames": { "first": false, "last": false },
+      "refs": { "image": true, "video": false, "max": 16 },
+      "maxBatch": 2
+    },
+    "ui": { "iconLetter": "F", "tags": ["Realistic"], "description": "A still that keeps a product exact, from 1 to 16 reference pictures. Needs at least one reference." }
+  },
+  {
+    "id": "gpt-image-2-edit",
+    "wireId": "openai/gpt-image-2/edit",
+    "kind": "image",
+    "label": "GPT Image 2 (edit, fine text)",
+    "tier": "premium",
+    "capabilities": {
+      "aspects": ["9:16", "16:9", "1:1", "3:4", "4:3"],
+      "frames": { "first": false, "last": false },
+      "refs": { "image": true, "video": false, "max": 16 },
+      "maxBatch": 2
+    },
+    "ui": { "iconLetter": "F", "tags": ["Realistic"], "description": "fal's pick for edits that fix text. Needs at least one reference." }
+  },
+  {
+    "id": "kling-v4-video",
+    "wireId": "kling/v4/image-to-video",
+    "kind": "video",
+    "label": "Kling 4.0",
+    "tier": "premium",
+    "capabilities": {
+      "aspects": ["9:16", "16:9", "1:1"],
+      "durations": [4, 6, 8, 10],
+      "frames": { "first": true, "last": true },
+      "refs": { "image": false, "video": false, "max": 0 },
+      "maxBatch": 1
+    },
+    "ui": { "iconLetter": "K", "tags": ["Motion"], "description": "Best motion; slower (minutes). Needs a first frame." },
+    "price": { "unit": "usd", "perSecond": 0.157, "note": "$0.157 a second at 720p (the owner's fal notes)", "asOf": "2026-12" }
+  },
+  {
+    "id": "wan-3-video",
+    "wireId": "alibaba/wan-3.0/image-to-video",
+    "kind": "video",
+    "label": "Wan 3.0",
+    "tier": "cheap",
+    "capabilities": {
+      "aspects": ["9:16", "16:9", "1:1"],
+      "durations": [4, 6, 8, 10],
+      "frames": { "first": true, "last": true },
+      "refs": { "image": false, "video": false, "max": 0 },
+      "maxBatch": 1
+    },
+    "ui": { "iconLetter": "W", "tags": ["Motion"], "description": "Cheap and steady; about a minute. Needs a first frame." },
+    "price": { "unit": "usd", "perSecond": 0.05, "note": "$0.05 a second at 720p (the owner's fal notes)", "asOf": "2026-12" }
+  }
+]
