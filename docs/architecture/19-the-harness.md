@@ -139,6 +139,10 @@ A **kit** is the folder of a finished ad in the project standard `project/1`. `p
 
 A reference's role is guessed from its name (product, then cast, style, place, master, else style). `clean`, `4k` and `upload` records become part `extra` with the kit's own word in `settings.kitPart`. A record with no file, or marked missing, is a take with status `missing` and no handle. The plan is `readOnly`, its script is confirmed at the import time and every gate is `passed`. The report answers the counts (`mediaRecords`, `takes`, `missingFiles`, `marks`, `slots` by kind, `references`) and the warnings.
 
+### Review, gates and trust
+
+A **mark** is one decision about a part of a slot (`pick`, `approve`, `redo`, `reject`, `clear`, `note`, `answer`) and carries the stage that makes the part. The part's state is read from its takes and its latest decision-mark (`src/plugins/production/stages.ts`, pure): nothing, in-progress, to-review, picked, approved, redo. A person approves (`plan.approve`, a click or a key); an agent may only pick — unless a person switched "trust this phase" on for that stage (`plan.setTrust`), when its approval is recorded `by: "trust"`. The current stage is the first whose gate is not passed. The brief gate passes only through `plan.confirmScript`; the plan gate must be passed before `plan.generate`; later gates are checkpoints (`plan.passGate` lists blockers and needs `force`). `plan.briefing` (and the agent tool `briefing`) gives an agent the state, waiting items, budget and rules in scope, each list capped at 50.
+
 ### The checks
 
 A **check** judges one take and answers with a **verdict**: `PASS`, `FAIL`, `UNSURE` or `NOT_CHECKED`, a summary, the evidence, and `notCovered` (what it did not look at). There are four, each version 1:
@@ -192,6 +196,8 @@ The `knowledge` plugin keeps facts, rules and lessons as records in `broll-knowl
 | Knowledge imports arrive as `proposed`, whatever the file says | A rule nobody read must not steer an agent; a person accepts | Trusting the file's own status |
 | A person binds a rule by choosing a rule kind and filling its blanks; the store refuses blanks that do not fit | Code can only enforce what it can read; a wrong blank is a rule that never runs | Letting an importer guess a rule kind; storing any blanks |
 | A dropped knowledge record is kept, with status `dropped` | The owner's rule: never delete user data | A delete command |
+| Only the brief and plan gates block generation; later gates are checkpoints with blockers | The script and the plan are what everything is made from; later gates record a person's yes | Every gate blocking the next stage |
+| Trust is per stage and an agent's pick is never an approval without it | A person's yes stays a person's; one trusted phase must not trust the money phases | A plan-wide switch; agents approving and being flagged later |
 
 ## Rules that must hold
 
