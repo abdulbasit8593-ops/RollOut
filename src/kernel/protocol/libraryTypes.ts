@@ -13,6 +13,36 @@
  *                           program at the folder recovers all metadata
  */
 
+import { z } from "zod";
+
+/** Where a clip came from (FR-LIB-03). */
+export const CLIP_SOURCES = ["client", "ours", "stock", "ai"] as const;
+export const ClipFieldsSchema = z.object({
+  shows: z.string().describe("what the clip shows, in one plain sentence"),
+  who: z.string().default("").describe("who is in it, or empty"),
+  product: z.string().default("").describe("the product on show, or empty"),
+  action: z.string().default("").describe("what happens"),
+  place: z.string().default("").describe("where it is"),
+  quality: z.number().int().min(1).max(5).describe("how good the clip is, 1 (poor) to 5 (excellent)"),
+  goodFor: z.array(z.string()).default([]).describe("what it suits, for example a hook or a close"),
+  warnings: z.array(z.string()).default([]).describe("what to watch for, for example a logo, a face or shaky footage"),
+});
+export type ClipFields = z.infer<typeof ClipFieldsSchema>;
+export const ClipPartSchema = ClipFieldsSchema.extend({ inSec: z.number().min(0).describe("where the part starts, seconds"), outSec: z.number().min(0).describe("where the part ends, seconds") });
+export const ClipDescriptionSchema = ClipFieldsSchema.extend({
+  source: z.enum(CLIP_SOURCES).optional().describe("client, ours, stock or ai"),
+  brand: z.string().optional().describe("the brand the clip belongs to"),
+  productVersion: z.string().optional(),
+  doNotUse: z.string().optional().describe("why the clip must not be used, when it must not"),
+  parts: z.array(ClipPartSchema).default([]).describe("a long clip described in parts"),
+  describedBy: z.enum(["agent", "person", "plan"]).describe("who wrote this description"),
+  describedAt: z.number().describe("when, ms since 1970"),
+});
+export type ClipDescription = z.infer<typeof ClipDescriptionSchema>;
+/** One use of a clip in a plan's slot (FR-LIB-04). */
+export const ClipUseSchema = z.object({ planId: z.string(), slotId: z.string(), brand: z.string().optional(), at: z.number() });
+export type ClipUse = z.infer<typeof ClipUseSchema>;
+
 export type LibraryColor =
   | "red"
   | "orange"
@@ -96,6 +126,10 @@ export interface LibraryItem {
   edit?: ClipEdit;
   addedAt: number;
   updatedAt: number;
+  /** the fixed-field description (FR-LIB-03): it belongs to the FILE, so it follows `hash` */
+  desc?: ClipDescription;
+  /** every use of this file in a plan's slot (FR-LIB-04) */
+  uses?: ClipUse[];
   /** true when no known location currently has the file (metadata is kept) */
   missing?: boolean;
   /** transient: a poster/metadata probe is queued or done this session */
@@ -124,6 +158,8 @@ export interface LibraryManifest {
       width?: number;
       height?: number;
       edit?: ClipEdit;
+      desc?: ClipDescription;
+      uses?: ClipUse[];
       addedAt: number;
       updatedAt: number;
     }

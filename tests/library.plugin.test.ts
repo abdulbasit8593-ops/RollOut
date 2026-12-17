@@ -92,7 +92,7 @@ describe("the Library plugin through the host", () => {
     const m = library.manifest;
     expect(m.id).toBe("library");
     expect(m.namespace).toBe("library");
-    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.get", "library.list", "library.screenshotToCanvas", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta"]);
+    expect(m.contributes.commands).toEqual(["library.addItemToCanvas", "library.assignItemFrame", "library.countUse", "library.describe", "library.describeQueue", "library.get", "library.list", "library.screenshotToCanvas", "library.search", "library.sendNodeToLibrary", "library.setItemEdit", "library.setItemMeta", "library.uses"]);
     expect(m.contributes.docs).toEqual({ entry: "docs/index.md", title: "Library" });
   });
 });

@@ -631,6 +631,7 @@ html, body { touch-action: pan-x pan-y; }
   font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em;
 }
 .meta-facts .fact-prompt { display: flex; }
+.clip-desc .clip-warn, .clip-desc .clip-warn em { color: var(--danger); }
 .meta-facts .fact-prompt em { flex: 0 0 74px; }
 .meta-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .panel-btn {
