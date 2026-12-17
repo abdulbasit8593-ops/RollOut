@@ -7,10 +7,26 @@
  * disk paths; bytes never travel.
  */
 import { KernelError } from "../kernel/protocol/errors";
+import { alignWords, type AlignedWord } from "./alignWords";
 import {
   CompareImagesPayloadSchema,
   CompareImagesResultSchema,
+  CropFramePayloadSchema,
+  CropFrameResultSchema,
   FrameSheetPayloadSchema,
+  LoudnessPayloadSchema,
+  LoudnessResultSchema,
+  ShotsPayloadSchema,
+  ShotsResultSchema,
+  VoiceActivityPayloadSchema,
+  VoiceActivityResultSchema,
+  type CropFramePayload,
+  type CropFrameResult,
+  type LoudnessPayload,
+  type LoudnessResult,
+  type ShotsPayload,
+  type ShotsResult,
+  type VoiceActivityResult,
   FrameSheetResultSchema,
   ScanVideoPayloadSchema,
   ScanVideoResultSchema,
@@ -54,6 +70,15 @@ export const scanVideo = (p: ScanVideoPayload, opts?: JobOpts) =>
 export const seedFault = (p: SeedFaultPayload, opts?: JobOpts) =>
   run("seedFault", SeedFaultPayloadSchema.parse(p), SeedFaultResultSchema, SEED_TIMEOUT_MS, opts) as Promise<SeedFaultResult>;
 
+export const measureLoudness = (path: string, opts?: Omit<LoudnessPayload, "path"> & JobOpts) =>
+  run("loudness", LoudnessPayloadSchema.parse({ path, windowSec: opts?.windowSec }), LoudnessResultSchema, LIGHT_TIMEOUT_MS, opts) as Promise<LoudnessResult>;
+export const detectShots = (path: string, opts?: Omit<ShotsPayload, "path"> & JobOpts) =>
+  run("shots", ShotsPayloadSchema.parse({ path, threshold: opts?.threshold, minShotSec: opts?.minShotSec, keyframesDir: opts?.keyframesDir }), ShotsResultSchema, LIGHT_TIMEOUT_MS, opts) as Promise<ShotsResult>;
+export const voiceActivity = (path: string, opts?: JobOpts) =>
+  run("voiceActivity", VoiceActivityPayloadSchema.parse({ path }), VoiceActivityResultSchema, LIGHT_TIMEOUT_MS, opts) as Promise<VoiceActivityResult>;
+export const cropFrame = (path: string, opts: Omit<CropFramePayload, "path"> & JobOpts) =>
+  run("cropFrame", CropFramePayloadSchema.parse({ path, timeSec: opts.timeSec, box: opts.box, out: opts.out }), CropFrameResultSchema, LIGHT_TIMEOUT_MS, opts) as Promise<CropFrameResult>;
+
 export interface TranscribedWord {
   text: string;
   start: number;
@@ -74,3 +99,9 @@ export function transcribeFile(p: { path: string; model?: string; language?: str
   return run("transcribe", p, TranscribeAnswer, TRANSCRIBE_TIMEOUT_MS, opts) as Promise<{ words: TranscribedWord[]; durationSec: number; language: string }>;
 }
 
+
+/** Transcribe a file, then give the script's own words the times of the words heard (FR-LOC-04). */
+export async function alignFile(path: string, script: string, opts?: { model?: string; language?: string } & JobOpts): Promise<{ words: AlignedWord[]; matchedShare: number; durationSec: number }> {
+  const heard = await transcribeFile({ path, model: opts?.model, language: opts?.language }, opts);
+  return { ...alignWords(script, heard.words), durationSec: heard.durationSec };
+}

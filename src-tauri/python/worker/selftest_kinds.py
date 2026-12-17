@@ -1,4 +1,5 @@
-"""Manual self-test of the harness worker kinds (frameSheet, compareImages, scanVideo, seedFault).
+"""Manual self-test of the harness worker kinds (frameSheet, compareImages, scanVideo, seedFault, loudness, shots,
+voiceActivity, cropFrame).
 
 NOT part of `npm run check`. Run with the worker venv:
     src-tauri/python/.venv/Scripts/python.exe -I src-tauri/python/worker/selftest_kinds.py
@@ -153,7 +154,6 @@ try:
     sc = run(bw.kind_seed_fault, {"path": clean, "out": os.path.join(tmp, "seed", "cc.mp4"), "fault": "cut", "lenSec": 1.0})
     check("seedFault cut: 3 s minus 1 s = 2 s", abs(sc["durationSec"] - 2.0) < 0.1, str(sc))
 
-    # ---- guards
     def raises(exc, fn):
         try:
             fn()
@@ -163,6 +163,72 @@ try:
             return False
         return False
 
+
+    # ---- loudness / voiceActivity: a 3 s mono wav, tone 0-1 s, silence 1-2 s, tone 2-3 s
+    wav = os.path.join(tmp, "tone.wav")
+    sr = 48000
+    t = np.arange(3 * sr) / sr
+    sig = (0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+    sig[sr : 2 * sr] = 0
+    with av.open(wav, "w", format="wav") as c:
+        a = c.add_stream("pcm_s16le", rate=sr)
+        a.layout = "mono"
+        pcm = (sig * 32767).astype(np.int16).reshape(1, -1)
+        frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="mono")
+        frame.sample_rate = sr
+        for pkt in a.encode(frame):
+            c.mux(pkt)
+        for pkt in a.encode(None):
+            c.mux(pkt)
+    r = run(bw.kind_loudness, {"path": wav})
+    print("loudness:", r)
+    check("loudness: integrated is a number around -14..-8 LUFS for a 0.3 sine", r["integratedLufs"] is not None and -16 < r["integratedLufs"] < -6, str(r["integratedLufs"]))
+    check("loudness: peak about -10.5 dB", abs(r["peakDb"] - 20 * np.log10(0.3)) < 0.3, str(r["peakDb"]))
+    check("loudness: windows of 3 s -> one", len(r["windows"]) == 1)
+    check("loudness: finds the silent second (1..2)", has(r["silences"], 1.0, 2.0, 0.35), str(r["silences"]))
+    check("loudness: a file with no sound raises", raises(ValueError, lambda: run(bw.kind_loudness, {"path": clip})))
+    check("loudness: a missing file raises", raises(FileNotFoundError, lambda: run(bw.kind_loudness, {"path": os.path.join(tmp, "nope.wav")})))
+    v = run(bw.kind_voice_activity, {"path": wav})
+    print("voice:", v)
+    check("voiceActivity: names its engine", v["engine"] in ("silero", "energy"), v["engine"])
+    e = bw._energy_speech(bw._decode_mono(wav, 16000, bw.Task("e", "x", {})))
+    check("voiceActivity: the energy rule finds both tones", has(e, 0.0, 1.0, 0.2) and has(e, 2.0, 3.0, 0.2) and len(e) == 2, str(e))
+
+    # ---- shots
+    r = run(bw.kind_shots, {"path": clip, "keyframesDir": os.path.join(tmp, "kf")})
+    print("shots:", r)
+    check("shots: three shots (moving, black, frozen)", len(r["shots"]) == 3, str(r["shots"]))
+    check("shots: cuts at about 1 s and 2 s", abs(r["shots"][0]["end"] - 1.0) < 0.25 and abs(r["shots"][1]["end"] - 2.0) < 0.25, str(r["shots"]))
+    check("shots: a keyframe JPEG for each shot", all(os.path.getsize(s["keyframePath"]) > 500 for s in r["shots"]))
+    calm = os.path.join(tmp, "calm.mp4")
+    with av.open(calm, "w", format="mp4") as c:
+        s = c.add_stream("libx264", rate=25)
+        s.width, s.height, s.pix_fmt = 160, 90, "yuv420p"
+        for i in range(75):
+            img = np.zeros((90, 160, 3), np.uint8)
+            img[..., 0] = (np.arange(160)[None, :] * 255 // 160 + i) % 256
+            img[..., 1] = 120
+            img[..., 2] = np.arange(90)[:, None] * 255 // 90
+            f = av.VideoFrame.from_ndarray(img, format="rgb24").reformat(format="yuv420p")
+            f.pts, f.time_base = i, Fraction(1, 25)
+            for p in s.encode(f):
+                c.mux(p)
+        for p in s.encode(None):
+            c.mux(p)
+    r = run(bw.kind_shots, {"path": calm})
+    check("shots: a clip with no cut is one shot", len(r["shots"]) == 1, str(r["shots"]))
+    check("shots: a clip with no picture raises", raises(ValueError, lambda: run(bw.kind_shots, {"path": wav})))
+
+    # ---- cropFrame
+    r = run(bw.kind_crop_frame, {"path": clip, "timeSec": 0.2, "out": os.path.join(tmp, "crop", "full.jpg")})
+    check("cropFrame: no box = the whole frame at full size", (r["width"], r["height"]) == (160, 90), str(r))
+    r = run(bw.kind_crop_frame, {"path": clip, "timeSec": 0.2, "box": {"x": 0.5, "y": 0.0, "w": 0.5, "h": 0.5}, "out": os.path.join(tmp, "crop", "q.jpg")})
+    with av.open(r["path"]) as c:
+        got = next(c.decode(video=0))
+    check("cropFrame: a quarter box is 80x44 and the JPEG decodes at that size", (r["width"], r["height"]) == (80, 44) and (got.width, got.height) == (80, 44), str(r))
+    check("cropFrame: out == input is refused", raises(ValueError, lambda: run(bw.kind_crop_frame, {"path": clip, "out": clip})))
+
+    # ---- guards
     check("guard: missing input -> FileNotFoundError", raises(FileNotFoundError, lambda: run(bw.kind_scan_video, {"path": os.path.join(tmp, "nope.mp4")})))
     check("guard: out == input is refused", raises(ValueError, lambda: run(bw.kind_seed_fault, {"path": clip, "out": clip, "fault": "cut"})))
     check("guard: the input is untouched", os.path.getsize(clip) == before)
@@ -170,7 +236,7 @@ try:
     ct = bw.Task("c", "frameSheet", {"path": clip, "out": os.path.join(tmp, "c.jpg")})
     ct.cancelled.set()
     check("guard: a cancelled task raises Cancelled and leaves no file", raises(bw.Cancelled, lambda: bw.kind_frame_sheet(ct)) and not os.path.exists(os.path.join(tmp, "c.jpg")))
-    check("wire: kinds and lanes", set(["frameSheet", "compareImages", "scanVideo"]) <= bw.LIGHT_KINDS and "seedFault" not in bw.LIGHT_KINDS and all(k in bw.HANDLERS for k in bw.KINDS))
+    check("wire: kinds and lanes", set(["frameSheet", "compareImages", "scanVideo"]) <= bw.LIGHT_KINDS and "seedFault" not in bw.LIGHT_KINDS and all(k in bw.HANDLERS for k in bw.KINDS) and set(["loudness", "shots", "voiceActivity", "cropFrame"]) <= bw.LIGHT_KINDS)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

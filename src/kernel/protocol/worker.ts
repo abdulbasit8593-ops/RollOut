@@ -20,12 +20,12 @@ import { z } from "zod";
 /** Task kinds the media worker answers today. */
 export const WORKER_KINDS = ["hashFile", "probeMeta"] as const;
 /** PY-1 (2026-09-13): the kinds the Python model worker answers (src-tauri/python/worker/broll_worker.py). */
-export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault"] as const;
+export const PYTHON_WORKER_KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault", "loudness", "shots", "voiceActivity", "cropFrame"] as const;
 /**
  * The Python worker's LIGHT lane: these kinds run on their own runner thread,
  * never queued behind a transcription (a waveform must not wait hours).
  */
-export const PYTHON_LIGHT_KINDS = ["pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo"] as const;
+export const PYTHON_LIGHT_KINDS = ["pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo", "loudness", "shots", "voiceActivity", "cropFrame"] as const;
 
 /** the waveform's bucket count on the wire (the app's WAVE_BUCKETS) */
 export const PEAKS_WIRE_BUCKETS = 640;
@@ -111,6 +111,48 @@ export const SeedFaultPayloadSchema = z.object({
 export type SeedFaultPayload = z.input<typeof SeedFaultPayloadSchema>;
 export const SeedFaultResultSchema = z.object({ out: z.string(), durationSec: z.number(), fault: z.enum(["black", "freeze", "cut"]) });
 export type SeedFaultResult = z.infer<typeof SeedFaultResultSchema>;
+
+// ── worker kinds v2 (FR-LOC-04, FR-BRF-04, FR-CHK-07/08): all four are LIGHT ──
+export const LoudnessPayloadSchema = z.object({
+  path: z.string().describe("absolute path of the audio or video file"),
+  windowSec: z.number().min(0.4).max(60).default(3).describe("length of each short-term loudness window in seconds"),
+});
+export type LoudnessPayload = z.input<typeof LoudnessPayloadSchema>;
+export const LoudnessResultSchema = z.object({
+  integratedLufs: z.number().nullable().describe("BS.1770 integrated loudness; null when the file is silent"),
+  peakDb: z.number().describe("the highest sample in dBFS (-120 for digital silence)"),
+  windows: z.array(z.object({ start: z.number(), lufs: z.number() })),
+  silences: z.array(SpanSchema).describe("runs of at least 0.25 s that sit 20 LU or more below the integrated loudness"),
+});
+export type LoudnessResult = z.infer<typeof LoudnessResultSchema>;
+export const ShotsPayloadSchema = z.object({
+  path: z.string().describe("absolute path of the video"),
+  threshold: z.number().min(0).max(1).default(0.35).describe("luma-histogram difference (0..1) that counts as a cut"),
+  minShotSec: z.number().min(0).default(0.4).describe("a shot shorter than this is merged into its neighbour"),
+  keyframesDir: z.string().optional().describe("when given, the middle frame of every shot is written there as a JPEG"),
+});
+export type ShotsPayload = z.input<typeof ShotsPayloadSchema>;
+export const ShotsResultSchema = z.object({
+  durationSec: z.number(),
+  shots: z.array(SpanSchema.extend({ keyframePath: z.string().optional() })),
+});
+export type ShotsResult = z.infer<typeof ShotsResultSchema>;
+export const VoiceActivityPayloadSchema = z.object({ path: z.string().describe("absolute path of the audio or video file") });
+export type VoiceActivityPayload = z.input<typeof VoiceActivityPayloadSchema>;
+export const VoiceActivityResultSchema = z.object({
+  engine: z.enum(["silero", "energy"]).describe("silero when its model loads, else an energy rule"),
+  speech: z.array(SpanSchema),
+});
+export type VoiceActivityResult = z.infer<typeof VoiceActivityResultSchema>;
+export const CropFramePayloadSchema = z.object({
+  path: z.string().describe("absolute path of a video or picture"),
+  timeSec: z.number().min(0).default(0).describe("the second of the frame when the file is a video"),
+  box: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) }).optional().describe("the part to keep, as fractions 0..1 of the full frame; absent = the whole frame"),
+  out: z.string().describe("absolute path of the JPEG to write"),
+});
+export type CropFramePayload = z.input<typeof CropFramePayloadSchema>;
+export const CropFrameResultSchema = z.object({ path: z.string(), width: z.number().int(), height: z.number().int() });
+export type CropFrameResult = z.infer<typeof CropFrameResultSchema>;
 
 export const MEDIA_WORKER_ID = "media-worker";
 export const PYTHON_WORKER_ID = "python-worker";
