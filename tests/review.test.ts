@@ -154,6 +154,47 @@ describe("review: picks, approvals and trust", () => {
     expect(partStateOf(plan, plan.slots[1]!, "frame", [b], await marks())).toBe("to-review"); // the latest mark wins; clear goes back to the takes
   });
 
+  it("FR-REV-02: an agent cannot send back a person's approval", async () => {
+    const plan = seedPlan();
+    const t = takeOf(plan, "B-001", "frame");
+    const { call, marks } = await withSeed(plan, [t]);
+    ok(await call("plan.approve", { takeId: t.id }, "ui"));
+    expect(await call("plan.redo", { takeId: t.id, note: "no" }, "agent")).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    expect(partStateOf(plan, plan.slots[0]!, "frame", [t], await marks())).toBe("approved");
+    ok(await call("plan.redo", { takeId: t.id }, "ui")); // a person may
+  });
+
+  it("FR-REV-02: an agent cannot clear a person's approval", async () => {
+    const plan = seedPlan();
+    const t = takeOf(plan, "B-001", "frame");
+    const { call, marks } = await withSeed(plan, [t]);
+    ok(await call("plan.approve", { takeId: t.id }, "keyboard"));
+    expect(await call("plan.clearMark", { planId: plan.id, slotId: "B-001", part: "frame" }, "agent")).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    expect(partStateOf(plan, plan.slots[0]!, "frame", [t], await marks())).toBe("approved");
+    ok(await call("plan.clearMark", { planId: plan.id, slotId: "B-001", part: "frame" }, "ui"));
+  });
+
+  it("FR-REV-02: an agent's pick never displaces a person's approval", async () => {
+    const plan = seedPlan();
+    const a = takeOf(plan, "B-001", "frame", 1);
+    const b = takeOf(plan, "B-001", "frame", 2);
+    const { call, marks } = await withSeed(plan, [a, b]);
+    ok(await call("plan.approve", { takeId: a.id }, "ui"));
+    expect(await call("plan.pick", { takeId: b.id }, "agent")).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } });
+    const ms = await marks();
+    expect(ms.map((m) => m.kind)).toEqual(["approve"]);
+    expect(partStateOf(plan, plan.slots[0]!, "frame", [a, b], ms)).toBe("approved");
+  });
+
+  it("FR-REV-02: an approval made by trust can be overridden by an agent", async () => {
+    const plan = seedPlan({ trust: { frames: { on: true, at: 1 } } });
+    const t = takeOf(plan, "B-001", "frame");
+    const { call, marks } = await withSeed(plan, [t]);
+    expect(ok(await call("plan.approve", { takeId: t.id }, "agent"))).toMatchObject({ by: "trust" });
+    ok(await call("plan.redo", { takeId: t.id, note: "on second thought" }, "agent"));
+    expect(partStateOf(plan, plan.slots[0]!, "frame", [t], await marks())).toBe("redo");
+  });
+
   it("a read-only plan refuses marks", async () => {
     const plan = seedPlan({ readOnly: true });
     const t = takeOf(plan, "B-001", "frame");

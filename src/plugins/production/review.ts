@@ -17,7 +17,7 @@ import { PartKindSchema, type Mark, type PartKind, type Plan, type Slot, type Ta
 import { newId } from "../../kernel/protocol/ids";
 import { personOnly } from "./guards";
 import type { PlanRepo } from "./repo";
-import { BRIEF_STAGE, PART_STATES, blockersOf, scriptGateReason, stageOfPart, stageView, partStateOf } from "./stages";
+import { BRIEF_STAGE, PART_STATES, blockersOf, latestStateMark, scriptGateReason, stageOfPart, stageView, partStateOf } from "./stages";
 
 const isPerson = (source: CommandSource): boolean => source === "ui" || source === "keyboard";
 /** the longest blocker list an answer carries; the true count rides beside it */
@@ -58,6 +58,12 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     return { id: newId("mark"), planId: plan.id, slotId: slot.id, part, kind, by, at: Date.now(), ...(stage !== undefined ? { stage } : {}), ...(extra.takeId !== undefined ? { takeId: extra.takeId } : {}), ...(extra.note ? { note: extra.note } : {}) };
   };
   const trustOn = (plan: Plan, stage: string | undefined): boolean => stage !== undefined && plan.trust[stage]?.on === true;
+  /** a person's approval is theirs to take back: an agent may not pick over it, send it back or clear it (a trust approval it may) */
+  const guardPersonApproval = async (plan: Plan, slot: Slot, part: PartKind, source: CommandSource): Promise<void> => {
+    if (isPerson(source)) return;
+    const latest = latestStateMark(await repo.marksOf(plan.id), slot.id, part);
+    if (latest?.kind === "approve" && latest.by === "person") throw new KernelError("FORBIDDEN", "A person approved this; only a person can send it back or clear it.", "Ask the person. plan.stage shows where the plan stands.");
+  };
   const arrived = (take: Take): void => {
     if (take.status !== "arrived") throw new KernelError("REJECTED", `The take ${take.id} has no file (${take.status}).`, "Only a take that arrived can be picked, approved or sent back.");
   };
@@ -104,6 +110,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       writable(plan);
       arrived(take);
       const stage = stageOfPart(plan.playbook.frozen, slot.kind, take.part);
+      await guardPersonApproval(plan, slot, take.part, cctx.source);
       const person = isPerson(cctx.source);
       const pick = makeMark(plan, slot, take.part, "pick", person ? "person" : "agent", { takeId });
       const marks = [pick];
@@ -128,6 +135,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
     async ({ takeId, note }, cctx) => {
       const { plan, slot, take } = await locate(takeId);
       writable(plan);
+      await guardPersonApproval(plan, slot, take.part, cctx.source);
       const mark = makeMark(plan, slot, take.part, "redo", isPerson(cctx.source) ? "person" : "agent", { takeId, note });
       await repo.putMarks([mark]);
       return { markId: mark.id };
@@ -150,6 +158,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
       writable(plan);
       const slot = plan.slots.find((s) => s.id === slotId);
       if (!slot) throw new KernelError("NOT_FOUND", `No slot "${slotId}" in plan "${planId}".`, "plan.get shows the plan's slots.");
+      await guardPersonApproval(plan, slot, part, cctx.source);
       const mark = makeMark(plan, slot, part, "clear", isPerson(cctx.source) ? "person" : "agent");
       await repo.putMarks([mark]);
       return { markId: mark.id };
