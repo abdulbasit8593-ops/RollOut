@@ -44,6 +44,7 @@ export const EVENT_NAMES = [
   "studio.poolChanged",
   "media.urlReplaced",
   "worker.statusChanged",
+  "spend.changed",
 ] as const;
 
 /** The kernel's own names (autocomplete). */
@@ -111,6 +112,15 @@ export const CanvasSavedPayloadSchema = z.object({
   removedNodes: z.array(z.string()).optional().describe("ids of the nodes removed since the previous save"),
 });
 export type CanvasSavedPayload = z.infer<typeof CanvasSavedPayloadSchema>;
+
+/**
+ * `spend.changed` — the spend book moved for a project: a person approved or revoked an amount, or the spend gate held,
+ * settled or released a paid command's quote. Ids only: listeners re-read `spend.list`.
+ */
+export const SpendChangedPayloadSchema = z.object({
+  projectId: z.string().nullable().describe("the project whose approvals moved (null = no project was open)"),
+});
+export type SpendChangedPayload = z.infer<typeof SpendChangedPayloadSchema>;
 
 export const EventEnvelopeSchema = z.object({
   id: z.string().describe("evt_… id"),

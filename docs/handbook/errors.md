@@ -30,7 +30,7 @@ A `KernelError` passes through; any object with a string `code` is adopted by du
 
 ## How the Terminal shows an error
 
-The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`, `BUSY`, `DERIVED_CANVAS`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
+The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`, `BUSY`, `DERIVED_CANVAS`, `NEEDS_APPROVAL`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
 
 ## Code families
 
@@ -38,6 +38,7 @@ The Terminal store subscribes to `command.failed` and writes one line per failur
 | --- | --- | --- |
 | the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `INTERNAL` | `src/kernel/commands/bus.ts` |
 | a canvas drawn from a plan | `DERIVED_CANVAS` — a `structural` command (one that adds or removes cards or arrows) on a canvas whose document carries `derivedFrom`; message `DERIVED_CANVAS_MESSAGE` ("This canvas is drawn from the plan. Change the plan."), detail `DERIVED_CANVAS_DETAIL` ("Change the plan (plan.patch or the Storyboard); the app redraws this canvas."). The bus refuses the command; the canvas store throws the same error for a structure write outside `withDerivedWrite` | `src/kernel/protocol/errors.ts`, `src/kernel/commands/bus.ts`, `src/state/canvasStore.ts` |
+| the spend gate | `NEEDS_APPROVAL` (see below), `REJECTED` ("Not approved." — the person said no in the "Approve spending" popup; "The price changed while the approval was open.") | `src/kernel/spend/gate.ts` |
 | runs | `BAD_TRANSITION`, `NOT_FOUND`, `BUSY` (a card that already has an active run — "This card is already working."; the detail names `run.cancel {nodeId}` and the run), `BAD_PARAMS` (a run on a card without its `canvasId`) | `src/kernel/protocol/status.ts`, `src/kernel/runs/runRegistry.ts` |
 | events | `BAD_PAYLOAD`, `BAD_EVENT_NAME` | `src/kernel/protocol/events.ts` |
 | manifests and registries | `BAD_MANIFEST`, `NOT_FOUND` | `src/kernel/protocol/manifests.ts`, `src/kernel/registry/` |
@@ -58,6 +59,20 @@ They look alike; they are not:
 
 Both are soft codes in spirit — the Terminal shows the failed run as a warning, the card shows the short message, and nothing was spent.
 
+## `NEEDS_APPROVAL` — a paid command that nobody approved
+
+A command labelled `risk: "spend"` (it costs credits: `gen.run`, `gen.rerun`, `flow.downloadMedia`) runs only inside an amount a person approved ([commands.md](commands.md), the spend gate). When no approval covers its price and the caller is not a person at the app (an agent, a plugin, the system), the bus refuses it **before the handler runs**, so nothing was sent and nothing changed:
+
+```text
+KernelError {
+  code: "NEEDS_APPROVAL",
+  message: "This costs 48 credits (2 Omni Flash videos, 8 s each). A person must approve an amount first.",
+  detail: "{\"amount\":48,\"unit\":\"credits\",\"items\":\"2 Omni Flash videos, 8 s each\"}"
+}
+```
+
+When the price is not known the message reads "The price of this is not known (*items*). Only a person can run it." The detail is the **quote** as JSON, so an agent can tell the person exactly what to approve; the fix is a person's `spend.approve { amount }` in the app (then `spend.list` shows the budget), or a person running the command themselves. It is a soft code: nothing broke.
+
 ## Decisions
 
 | Decision | Why | What we rejected |
@@ -73,6 +88,7 @@ Both are soft codes in spirit — the Terminal shows the failed run as a warning
 | `toJSON()` never includes the stack unless it is in `detail` | the action log and the run registry stay small and serializable | stacks in every log row |
 | `BUSY` is a soft code: a second run on a working card is refused, not crashed | the card is busy, nothing broke; the detail tells the caller (a person or an agent) how to cancel or wait | queueing a second run behind the first; letting two runs race for one card's status |
 | `DERIVED_CANVAS` is its own code, a soft one, with ONE message and ONE detail (constants in `errors.ts`) | the canvas did not break: the caller asked the wrong place — the fix is always the same (change the plan), so a person, an agent and a test all read the same words | `REJECTED` with a free-text reason (an agent could not tell "drawn from a plan" from any other refusal) |
+| `NEEDS_APPROVAL` is its own soft code, and its detail is the quote as JSON | the caller did nothing wrong and nothing broke — a person's yes is missing; an agent reads the exact sum to ask for instead of parsing prose | `REJECTED` (it says "no", not "ask a person"); `FORBIDDEN` (the command is allowed, the money is not) |
 | `CONFIG_MISSING` and `NOT_CONFIGURED` stay two codes | one names a setting the user can fill in; the other names a transport that cannot start — different fixes, different owners | merging them |
 | A failed run never throws across the bus: the plain error sits on the record and on `run.finished` | a bookkeeping error must not break the work (`safeTransition`) | exceptions from the registry |
 

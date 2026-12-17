@@ -53,6 +53,7 @@ const EXPECTED = [
   "node.rename", "node.setTags", "trim.set", "speed.set", "inspector.toggle", "inspector.setTab", "inspector.toggleSub", "inspector.toggleAdjust", "inspector.reveal", "media.screenshot", "inspector.setAdjustTab", "media.fullscreen", "media.exitFullscreen", // FP1-2
   "adjust.set", "adjust.reset", "adjust.setEnabled", "adjust.copy", "adjust.paste", // FP1-3
   "sidebar.setPanel", "sidebar.toggle", "nav.search", "nav.select", "nav.focusNode", // FP1-4
+  "spend.approve", "spend.list", "spend.revoke", // the harness's spend gate (core change 3)
 ];
 
 describe("core command registry", () => {

@@ -12,6 +12,7 @@ import type { EventHub, Listener } from "./events/hub";
 import type { EventPattern } from "./protocol/events";
 import type { RunRegistry, RunView } from "./runs/runRegistry";
 import type { MediaStats } from "./media/mediaService";
+import type { SpendBook } from "./spend/spendBook";
 
 export interface KernelSnapshot {
   project: { id: string | null; name?: string };
@@ -50,6 +51,8 @@ export interface KernelApi {
   getRuns: RunRegistry["getRuns"];
   cancelRun: RunRegistry["cancelRun"];
   getSnapshot(): KernelSnapshot;
+  /** the ONE spend book (core change 3): the amounts a person approved this session; the bus's spend gate draws on it */
+  readonly spend: SpendBook;
 }
 
 export function createKernel(deps: { bus: CommandBus; hub: EventHub; runs: RunRegistry; providers: KernelProviders }): KernelApi {
@@ -59,6 +62,7 @@ export function createKernel(deps: { bus: CommandBus; hub: EventHub; runs: RunRe
     on: (pattern, cb) => hub.on(pattern, cb),
     getRuns: (o) => runs.getRuns(o),
     cancelRun: (id) => runs.cancelRun(id),
+    spend: bus.spend, // the bus's book IS the kernel's: one per bus, and the app has one bus
     getSnapshot: () => ({
       project: p.project(),
       canvas: p.canvas(),

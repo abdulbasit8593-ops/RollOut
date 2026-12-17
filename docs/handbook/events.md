@@ -72,6 +72,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `theme.changed` | `theme.set` applied a theme, or the host fell back to the default theme because the plugin owning the active theme deactivated | id | microtask |
 | `docsHub.indexed` | the docs-hub plugin (re)built the documentation index: at activation and on every `plugin.*` change | count, groups `[{ id, title, pages }]` — counts and titles only, never markdown bodies; ctx `pluginId: "docs-hub"` | microtask |
 | `worker.statusChanged` | an OS worker's lifecycle moved; `state` is one of `starting` (spawned, no hello yet), `running` (hello / heartbeats resumed), `unresponsive`, `crashed` (restarting), `dead`, `unavailable`. The raw supervisor traffic rides the TAURI events `worker://event` / `worker://metrics`, never the hub — this is the one hub-visible summary; a scan run wears the unresponsive verdict as its RunRecord flag | workerId, state | microtask |
+| `spend.changed` | the spend book moved for a project: a person approved (`spend.approve`, or a yes at the click) or revoked an amount, or the bus's spend gate held, settled or released a paid command's quote (`SpendChangedPayloadSchema`) — re-read `spend.list` | projectId (null = no project was open) | microtask |
 
 ## The log bridge
 
@@ -105,6 +106,7 @@ Payloads carry ids, keys and `MediaHandle`s — never bytes, Dates, Maps, class 
 | `run.progress` is flushed before `run.finished` | a trailing note must never land after the end (F12) | letting the timer fire late |
 | The `onEdgeCreated` listeners run before hub subscribers of `canvas.edgeCreated` | the slot logic (evictions) must settle inside the same snapshot as the new edge (pinned by `tests/canvasEvents.test.ts`) | one delivery path |
 | `worker.statusChanged` is the ONE hub summary of worker traffic | raw NDJSON traffic would flood the hub and the Terminal | bridging `worker://event` wholesale |
+| `spend.changed` names the project only | approvals and holds are the book's (`spend.list` reads them); an event that carried amounts would be a second, stale copy | the approval list in the payload |
 
 ## Correlation
 
