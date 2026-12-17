@@ -200,6 +200,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
       result: z.object({ newNodeId: z.string(), width: z.number(), height: z.number(), atSec: z.number() }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ nodeId }) => screenshotNode(nodeId),

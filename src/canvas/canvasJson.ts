@@ -5,7 +5,10 @@
  * blob-backed cards (generated clips) are NOT in the file — they stay in
  * this machine's blob store, so a re-import on the same machine plays them
  * and a file carried elsewhere shows those cards with their bytes missing;
- * path-backed uploads point at their files.
+ * path-backed uploads point at their files. An imported canvas is always a
+ * FREE canvas: a file exported from a canvas drawn from a plan carries its
+ * `derivedFrom`, but the plan does not travel with it, so `parseCanvasJson`
+ * never reads the flag back.
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 
@@ -63,6 +66,7 @@ export function parseCanvasJson(text: string): ParsedCanvasJson {
     nodes: doc.nodes,
     edges: doc.edges,
     updatedAt: typeof doc.updatedAt === "number" ? doc.updatedAt : Date.now(),
+    // never `derivedFrom`: an imported canvas is a free canvas (its plan stays behind)
   } as CanvasDoc;
   return { canvas, exportedAt: f && typeof f === "object" && typeof f.exportedAt === "number" ? f.exportedAt : 0 };
 }

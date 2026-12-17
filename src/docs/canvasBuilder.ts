@@ -233,7 +233,8 @@ async function upsertCanvas(
   const storage = getStorage();
   const name = `${doc.name} · ${suffix}`;
   const metas = await storage.listCanvases();
-  const meta = metas.find((m) => m.projectId === doc.projectId && m.name === name);
+  // a canvas drawn from a plan is the plan builder's, never this builder's — even when it carries the same name
+  const meta = metas.find((m) => m.projectId === doc.projectId && m.name === name && !m.derivedFrom);
 
   // the target may be the canvas that's open right now — edit it live
   const editLive = async (id: string) => {

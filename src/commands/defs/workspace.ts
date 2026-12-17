@@ -61,7 +61,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
       name: "workspace.deleteCanvas",
       title: "Delete canvas",
       description:
-        "Delete the open canvas. mode safe: first move its nodes and edges onto the neighbouring canvas of this project and re-file its Library clips there (refused when the project has only this canvas). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history.",
+        "Delete the open canvas. mode safe: first move its nodes and edges onto the nearest canvas of this project that is not drawn from a plan, re-file its Library clips there and open it (refused when the project has only this canvas, REJECTED when every other canvas is drawn from a plan). mode purge: delete it together with its Library items. Destructive and NOT undoable — the neighbour is edited in storage while closed, and opening a canvas clears undo history.",
       params: z.object({ mode: z.enum(["safe", "purge"]).describe("safe moves the nodes to a neighbour first; purge deletes everything. Required on purpose: a destructive command must never run from a bare Enter in the palette") }),
       result: canvasIdResult,
       undo: "none",

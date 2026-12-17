@@ -60,7 +60,14 @@
  * progressPct, progressNote, lastRunAt, lastResultNodeId) leave with a recognised word, what they said
  * moved into the lastRun. An UNKNOWN word leaves the node byte for byte (I20). A stored `lastRun` is
  * never overwritten (its empty slots may take the moved text), so the rewrite is idempotent. The old
- * v2 rule (in-flight cards → failed + the sentinel) is gone with it: the v13 rewrite reads those words.
+ * v2 rule (in-flight cards → failed + the sentinel) is gone with it: the v13 rewrite reads those words ·
+ * 14 = text is a free label: the note arrows of older saves leave (the v14 step in `migrateDoc`, the same
+ * inverted gate as v6 / v13); the texts stay ·
+ * 15 = a canvas DRAWN FROM A PLAN declared (core change 1 of the harness): a `CanvasDoc` may carry
+ * `derivedFrom { planId, section?, builtAt }` — the plan builder writes it (`upsertDerivedCanvas`), and
+ * every structure command refuses such a canvas. Stamp-only like v5 / v7 / v8 / v9 / v12: there is
+ * nothing to rewrite — the generic stamp below covers it, nothing here invents the flag, and a stored
+ * one passes through byte for byte (every step spreads the document).
  */
 import { SCHEMA_VERSION, type CanvasDoc } from "../types";
 import { LastRunSchema, type LastRun, type TerminalRunStatus } from "../kernel/protocol/status";

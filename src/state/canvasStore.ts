@@ -7,6 +7,12 @@
  * mutation (add, delete, connect, duplicate, drag-start, prompt commit,
  * hydration is NOT snapshotted — it's background data arriving, not a user
  * action). Undo pops from `past`, redo from `future`.
+ *
+ * A canvas DRAWN FROM A PLAN (`derivedFrom`, SCHEMA_VERSION 15) is the plan
+ * builder's: the bus refuses every `structural` command there, and this
+ * store's one setState backstops it — outside `withDerivedWrite`, a write that
+ * changes the set of node ids or edge ids throws DERIVED_CANVAS and writes
+ * nothing. Positions, selection, measurements and data stay free.
  */
 import {
   applyEdgeChanges,
@@ -21,8 +27,9 @@ import {
 } from "@xyflow/react";
 import { createStore, type StateCreator, type StoreApi } from "zustand/vanilla";
 import { useStore as useZustand } from "zustand";
-import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DroppedFile, type GenKind, type GenNodeData, type LegacyGenKind } from "../types";
+import { SCHEMA_VERSION, type AssetNodeData, type CanvasDoc, type DerivedFrom, type DroppedFile, type GenKind, type GenNodeData, type LegacyGenKind } from "../types";
 import { noteSnapshot } from "../kernel/commands/bus";
+import { DERIVED_CANVAS_DETAIL, DERIVED_CANVAS_MESSAGE, KernelError } from "../kernel/protocol/errors";
 import { eventHub } from "../kernel/events/hub";
 import { perf } from "../debug/perf";
 import { bindCanvasIndex } from "./canvasIndex";
@@ -69,6 +76,8 @@ export interface CanvasState {
   id: string | null;
   name: string;
   projectId?: string;
+  /** set when this canvas is DRAWN FROM A PLAN (the document's `derivedFrom`): structure writes need `withDerivedWrite` */
+  derivedFrom?: DerivedFrom;
   nodes: Node[];
   edges: Edge[];
   viewport: Viewport;
@@ -163,10 +172,47 @@ function snap(nodes: Node[], edges: Edge[]): Snap {
 
 type SetState = StoreApi<CanvasState>["setState"];
 
+/** how many `withDerivedWrite` calls are running right now (a counter: the door is re-entrant) */
+let derivedWriteDepth = 0;
+
+/**
+ * The plan builder's door (core change 1 of the harness): inside `fn`, a write may change the set of cards and
+ * arrows of a canvas drawn from a plan. SYNCHRONOUS — only the writes `fn` makes before it returns count —
+ * and re-entrant; the door closes again when `fn` returns or throws. Returns what `fn` returns.
+ */
+export function withDerivedWrite<T>(fn: () => T): T {
+  derivedWriteDepth++;
+  try {
+    return fn();
+  } finally {
+    derivedWriteDepth--;
+  }
+}
+
+/** the same ids, in any order (a reorder is not a structure change) — the same-order fast path costs one id compare per item */
+function sameIdSet(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  let i = 0;
+  while (i < a.length && a[i].id === b[i].id) i++;
+  if (i === a.length) return true;
+  const ids = new Set(a.map((x) => x.id));
+  const seen = new Set<string>();
+  for (const x of b) {
+    if (!ids.has(x.id)) return false;
+    seen.add(x.id);
+  }
+  return seen.size === ids.size;
+}
+
 /**
  * The store's ONE setState (every action and every outside `canvasStore.setState` goes through it): a write that
  * carries `rev` is a new baseline (load / reset), anything else gets `rev + 1` when `contentDiff` says the
  * content moved, and keeps `rev` otherwise.
+ *
+ * The derived-canvas BACKSTOP lives here too: while the CURRENT document is drawn from a plan, a write outside
+ * `withDerivedWrite` that would change the set of node ids or edge ids throws DERIVED_CANVAS and writes nothing.
+ * A baseline write (load / reset) is exempt, and so are undo / redo (they restore — the actions open the door).
  */
 function contentRevSet(raw: SetState, get: () => CanvasState, committed: { current: Committed | null }): SetState {
   return ((partial: CanvasState | Partial<CanvasState> | ((s: CanvasState) => CanvasState | Partial<CanvasState>), replace?: boolean) => {
@@ -179,11 +225,15 @@ function contentRevSet(raw: SetState, get: () => CanvasState, committed: { curre
       edges: out.edges ?? (replace ? [] : s.edges),
       name: "name" in out ? (out.name as string) : s.name,
       projectId: "projectId" in out ? out.projectId : s.projectId,
+      derivedFrom: "derivedFrom" in out ? out.derivedFrom : s.derivedFrom,
     };
     if ("rev" in out) {
       committed.current = commitContent(next); // a load / reset: the new baseline, at the rev it names
       write(out);
       return;
+    }
+    if (s.derivedFrom && derivedWriteDepth === 0 && (!sameIdSet(s.nodes, next.nodes) || !sameIdSet(s.edges, next.edges))) {
+      throw new KernelError("DERIVED_CANVAS", DERIVED_CANVAS_MESSAGE, DERIVED_CANVAS_DETAIL);
     }
     const d = contentDiff((committed.current ??= commitContent(s)), next);
     const bumped = s.rev + 1;
@@ -211,6 +261,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     id: null,
     name: "Canvas 1",
     projectId: undefined,
+    derivedFrom: undefined,
     nodes: [],
     edges: [],
     viewport: { x: 0, y: 0, zoom: 1 },
@@ -300,30 +351,35 @@ export function createCanvasStore(): StoreApi<CanvasState> {
     },
     undo: () => {
       flushPatches(); // C4: the present goes onto `future` WITH this frame's background patches (a redo must not lose a status)
-      set((s) => {
-        const prev = s.past[s.past.length - 1];
-        if (!prev) return s;
-        return {
-          past: s.past.slice(0, -1),
-          future: [...s.future, snap(s.nodes, s.edges)],
-          // C6 (I5): the current run outcomes survive the restore; N2: a snapshot taken before a node type changed its declared size re-derives
-          nodes: normalizeNodes(carrySettled(prev.nodes, s.nodes, ledger)),
-          edges: prev.edges,
-        };
-      });
+      // a restore, never a new structure: exempt from the derived-canvas backstop (like loadDoc / reset)
+      withDerivedWrite(() =>
+        set((s) => {
+          const prev = s.past[s.past.length - 1];
+          if (!prev) return s;
+          return {
+            past: s.past.slice(0, -1),
+            future: [...s.future, snap(s.nodes, s.edges)],
+            // C6 (I5): the current run outcomes survive the restore; N2: a snapshot taken before a node type changed its declared size re-derives
+            nodes: normalizeNodes(carrySettled(prev.nodes, s.nodes, ledger)),
+            edges: prev.edges,
+          };
+        }),
+      );
     },
     redo: () => {
       flushPatches(); // C4: the present goes onto `past` WITH this frame's background patches (an undo must not lose a status)
-      set((s) => {
-        const next = s.future[s.future.length - 1];
-        if (!next) return s;
-        return {
-          future: s.future.slice(0, -1),
-          past: [...s.past, snap(s.nodes, s.edges)],
-          nodes: normalizeNodes(carrySettled(next.nodes, s.nodes, ledger)),
-          edges: next.edges,
-        };
-      });
+      withDerivedWrite(() =>
+        set((s) => {
+          const next = s.future[s.future.length - 1];
+          if (!next) return s;
+          return {
+            future: s.future.slice(0, -1),
+            past: [...s.past, snap(s.nodes, s.edges)],
+            nodes: normalizeNodes(carrySettled(next.nodes, s.nodes, ledger)),
+            edges: next.edges,
+          };
+        }),
+      );
     },
 
     recordOutcome: (nodeId, entry) => ledger.record(nodeId, entry),
@@ -464,6 +520,7 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         id: doc.id,
         name: doc.name,
         projectId: doc.projectId,
+        derivedFrom: doc.derivedFrom, // v15: undefined for a free canvas (clears the previous canvas's flag)
         nodes,
         edges: doc.edges,
         viewport: doc.viewport,
@@ -477,7 +534,8 @@ export function createCanvasStore(): StoreApi<CanvasState> {
       flushPatches(); // C4: a save carries this frame's background patches
       const s = get();
       // C3 (SCHEMA_VERSION 11): React Flow's transient keys are session state, never document data; N2: the
-      // declared geometry's cache (measured, handles) is derived at every load, never saved (stripDerived)
+      // declared geometry's cache (measured, handles) is derived at every load, never saved (stripDerived);
+      // v15: `derivedFrom` only when the canvas is drawn from a plan (a free canvas keeps its eight keys)
       return {
         projectId: get().projectId,
         schemaVersion: SCHEMA_VERSION,
@@ -487,13 +545,14 @@ export function createCanvasStore(): StoreApi<CanvasState> {
         nodes: s.nodes.map(stripDerived),
         edges: s.edges.map(persistedEdge),
         updatedAt: Date.now(),
+        ...(s.derivedFrom ? { derivedFrom: s.derivedFrom } : {}),
       };
     },
 
     reset: () => {
       flushPatches(); // C4: the leaving canvas's queued patches land first (a patch captured for it arriving later is dropped)
       ledger.clear();
-      set({ id: null, name: "Canvas 1", projectId: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 });
+      set({ id: null, name: "Canvas 1", projectId: undefined, derivedFrom: undefined, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }, past: [], future: [], rev: 0 });
     },
     };
   }));
@@ -536,6 +595,12 @@ export function cascadeFrom(pos: XYPosition, nodes: Node[]): XYPosition {
 export const canvasStore = createCanvasStore();
 // C4: queueNodePatch / flushNodePatches act on this store's queue
 bindAppPatchQueue(patchQueueOf(canvasStore)!);
+
+/** Is the canvas on screen DRAWN FROM A PLAN? The bus asks it (the `isDerivedCanvasOpen` hook) before a `structural` command. */
+export function isDerivedCanvasOpen(): boolean {
+  const s = canvasStore.getState();
+  return s.id !== null && !!s.derivedFrom;
+}
 
 // Rebuild step C2a: the graph index is the FIRST subscriber, so every later subscriber (and every handler)
 // reads a current `canvasIndex.current()`. It is also the one studio.poolChanged announcer (the ready-media

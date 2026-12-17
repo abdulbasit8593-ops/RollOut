@@ -28,8 +28,9 @@ How we get there. Two *zustand* stores (a store is a plain object with a `set` f
 | save scheduler | `src/state/saveScheduler.ts`: WHEN the open canvas is written |
 | `StorageAdapter` | the storage interface; `IdbStorage` is its IndexedDB implementation |
 | IndexedDB | the browser's built-in database; the app opens several *databases*, each with named *object stores* |
-| `CanvasDoc` | the saved shape of one canvas: `schemaVersion`, `id`, `name`, `viewport`, `nodes`, `edges`, `updatedAt`, `projectId` |
-| `CanvasMeta` | the light listing row of a canvas: `id`, `name`, `updatedAt`, `projectId?`, `nodeCount` |
+| `CanvasDoc` | the saved shape of one canvas: `schemaVersion`, `id`, `name`, `viewport`, `nodes`, `edges`, `updatedAt`, `projectId`, and `derivedFrom?` on a canvas drawn from a plan |
+| `CanvasMeta` | the light listing row of a canvas: `id`, `name`, `updatedAt`, `projectId?`, `nodeCount`, `derivedFrom?` (`{ planId, section? }`) |
+| canvas drawn from a plan (derived canvas) | a canvas the plan builder writes whole (`upsertDerivedCanvas`); its document carries `derivedFrom { planId, section?, builtAt }` (the plan, the script section it shows, when it was last drawn). Every structure command refuses it; moving, selecting and data edits stay free. Every other canvas is a *free canvas* |
 | `WorkspaceIndex` | `{ order, activeId }` — the tab order of every canvas of every project and the last opened one |
 | `SCHEMA_VERSION` | the number stamped on every saved canvas; a shape change bumps it |
 | stamp-only version | a version bump that declares new optional fields but rewrites nothing |
@@ -126,12 +127,13 @@ The persisted fields write `localStorage` inside `try/catch`.
 | Field | What it holds |
 | --- | --- |
 | `id`, `name`, `projectId` | the canvas identity; `id === null` = no canvas (the autosave gate is closed) |
+| `derivedFrom` | set when the canvas is drawn from a plan (copied by `loadDoc`, cleared by `reset` and by loading a free canvas) |
 | `nodes` / `edges` | the React Flow arrays |
 | `viewport` | `{ x, y, zoom }` |
 | `past` / `future` | the undo stacks of `Snap`s; `past` is capped at `HISTORY_LIMIT = 50` |
 | `rev` | the content counter |
 
-**`rev` counts content only.** The store installs ONE `setState` — the `withContentRev` middleware — through which both the actions and `canvasStore.setState` pass. It compares the write against a committed baseline with `contentDiff` ([contentRev.ts](../../src/state/contentRev.ts)): every node and edge key except the transient ones, `data` by identity, `position` by x / y, plus additions, removals and order. One bump per write whose content moved; none for a selection, a React Flow measurement, a drag FRAME (a node with `dragging: true` keeps its pre-drag baseline, so the drag END is the one bump), or a viewport move. A write that itself carries `rev` (`loadDoc`, `reset`) is a new baseline. No action writes `rev` by hand. `serialize()` writes `persistedNode` / `persistedEdge` (the transient keys stripped, the same object when there is nothing to strip), and `migrateDoc` strips them on every load. An equal view (same x, y, zoom) is no write at all (`sameViewport`).
+**`rev` counts content only.** The store installs ONE `setState` — the `withContentRev` middleware — through which both the actions and `canvasStore.setState` pass. It compares the write against a committed baseline with `contentDiff` ([contentRev.ts](../../src/state/contentRev.ts)): every node and edge key except the transient ones, `data` by identity, `position` by x / y, plus additions, removals and order. One bump per write whose content moved; none for a selection, a React Flow measurement, a drag FRAME (a node with `dragging: true` keeps its pre-drag baseline, so the drag END is the one bump), or a viewport move. A write that itself carries `rev` (`loadDoc`, `reset`) is a new baseline. A changed `derivedFrom` is content too (compared by value). No action writes `rev` by hand. `serialize()` writes `persistedNode` / `persistedEdge` (the transient keys stripped, the same object when there is nothing to strip), and `migrateDoc` strips them on every load. An equal view (same x, y, zoom) is no write at all (`sameViewport`).
 
 | Action | Snapshot? | Notes |
 | --- | --- | --- |
@@ -150,9 +152,11 @@ The persisted fields write `localStorage` inside `try/catch`.
 | `commitPrompt` | yes (only if changed) | an unchanged prompt takes no snapshot |
 | `deleteSelected`, `duplicateSelected` | yes | the edges touching a doomed node go too; clones are normalized |
 | `selectAll` / `clearSelection` | no | selection is session state |
-| `loadDoc` | — | ONE write: `normalizeNodes(doc.nodes)` (the declared boxes), stacks cleared, rev 0, the outcome ledger cleared |
-| `serialize` | — | a `CanvasDoc` without transient keys, stamped `SCHEMA_VERSION` and `updatedAt: now` |
+| `loadDoc` | — | ONE write: `normalizeNodes(doc.nodes)` (the declared boxes), the document's `derivedFrom` (or none), stacks cleared, rev 0, the outcome ledger cleared |
+| `serialize` | — | a `CanvasDoc` without transient keys, stamped `SCHEMA_VERSION` and `updatedAt: now`; `derivedFrom` only when set (a free canvas keeps its eight keys) |
 | `reset` | — | back to the pristine store; `id: null` closes the autosave gate (C3) |
+
+**A canvas drawn from a plan refuses structure writes.** While the open document carries `derivedFrom`, the bus refuses every `structural` command ([chapter 08](08-how-a-node-gets-onto-the-canvas.md)), and this store's one `setState` is the backstop: a write that would change the set of node ids or edge ids throws `KernelError("DERIVED_CANVAS", DERIVED_CANVAS_MESSAGE, …)` and writes nothing — unless it runs inside `withDerivedWrite(fn)`, the plan builder's door (synchronous, re-entrant: a counter that drops when `fn` returns or throws). A reorder is not a structure change; positions, selection, measurements, node data and edge data are never refused. `loadDoc` and `reset` (a baseline) and `undo` / `redo` (a restore — they open the door themselves) are exempt. A refused store action that snapshots first (`addTextNode`) keeps that snapshot — the bus refuses the commands before their bodies, so the store only ever sees a write the flags missed. `isDerivedCanvasOpen()` answers the bus's `isDerivedCanvasOpen` hook (`src/commands/hooks.ts`).
 
 Three module-level subscriptions hang off the live instance, in this order: the **graph index** (bound FIRST, so every later subscriber and handler reads a current index); `perf.count("storeUpdates")` for the HUD (and `contentRevs` when `rev` moves); and the throttled `canvas.changed` announcement (100 ms per canvas id, flushed the moment the id changes). `canvas.changed` is therefore a content signal. `subscribeViewport` is the view's door for code outside src/state.
 
@@ -260,14 +264,16 @@ Listeners of `canvas.opened` do little: the poster repair sweeps KEYS only in an
 
 **Life of a tab switch.** `switchToCanvas(id)`: return if already active; `await saveNow()`; `await openCanvas(id)`. Undo history does not carry across: `loadDoc` clears both stacks (C4). `jumpToCanvas(n)` (Ctrl+1…9) and `cycleCanvas(±1)` (Ctrl+Tab) call the same function.
 
-**Creating, duplicating, importing.** `createCanvas` saves first, writes an empty `Canvas N` in the lane, appends it to the index and opens it. `duplicateActiveCanvas` serializes INSIDE the lane (the copy carries every outcome settled up to the put) under a new id named `<name> copy` and opens it (posters are shared by key — C13). `importCanvasDoc(doc)` gives an imported document a NEW id, the active project, a fresh `updatedAt`, runs `migrateDoc`, seats it after the open canvas and opens it (the file format is `src/canvas/canvasJson.ts`).
+**Creating, duplicating, importing.** `createCanvas` saves first, writes an empty `Canvas N` in the lane, appends it to the index and opens it. `duplicateActiveCanvas` serializes INSIDE the lane (the copy carries every outcome settled up to the put) under a new id named `<name> copy` and opens it (posters are shared by key — C13); the copy is a FREE canvas (it never carries `derivedFrom`). `importCanvasDoc(doc)` gives an imported document a NEW id, the active project, a fresh `updatedAt`, drops any `derivedFrom`, runs `migrateDoc`, seats it after the open canvas and opens it (the file format is `src/canvas/canvasJson.ts`, whose parse never reads the flag back either).
+
+**The plan builder's door: `upsertDerivedCanvas(doc)`.** It writes a canvas drawn from a plan and answers `{ canvasId, created }`. `doc.derivedFrom` is required (`BAD_PARAMS`). Inside the lane: an empty, unknown or deleted `doc.id` makes a NEW canvas (a new id, appended to the workspace index, `created: true`); a stored canvas drawn from a plan is replaced in place (`created: false`); a FREE canvas is never overwritten (`REJECTED`). The document is stamped `SCHEMA_VERSION` and its project (its own, else the open one), and saved without derived geometry or session keys. When it is the OPEN canvas, the store takes it live in ONE write through `withDerivedWrite` — the cards, the arrows, the name and the flag; the view stays, a card or an arrow that stays keeps its selection, no undo snapshot is taken and both undo stacks are cleared — and the save scheduler's flush (`saveNow`, outside the lane) writes exactly what the store holds. Then the tab strip is rebuilt from the stored metas.
 
 **Life of "delete this canvas".** `workspace.deleteCanvas` takes a REQUIRED `mode`.
 
 1. The siblings are ordered like the tab strip, and only the active project's.
-2. `safe` with a sibling: in the lane, the left neighbour is loaded, the doomed canvas's nodes and edges are appended 140 px right of its right-most node, and the neighbour is saved; the Library's canvas root is re-filed onto it. `safe` on a single-canvas project is refused (`SINGLE_CANVAS`).
+2. `safe` with a sibling: the target is the nearest sibling that is NOT drawn from a plan (the left neighbour first, then the right one, one step further out each side — `nearestFree`, read from the metas' `derivedFrom`); when every sibling is a plan's canvas the delete is refused before anything changes (`REJECTED`, "No free canvas to move the cards to."). In the lane, the target is loaded, the doomed canvas's nodes and edges are appended 140 px right of its right-most node, and the target is saved; the Library's canvas root is re-filed onto it. `safe` on a single-canvas project is refused (`SINGLE_CANVAS`).
 3. `purge` (or `safe` with no sibling): `purgeCanvasRoot` forgets the Library items that lived only on this canvas.
-4. `storage.deleteCanvas`; the index loses the id; a project left with no canvas gets a fresh "Canvas 1"; the neighbour opens. A deleted canvas is never written again (`deletedCanvases`), even when a settle or a scheduled save touches the store before the next open. Nothing here is undoable, and no poster is deleted.
+4. `storage.deleteCanvas`; the index loses the id; a project left with no canvas gets a fresh "Canvas 1"; the canvas that took the cards opens (else the left neighbour). A deleted canvas is never written again (`deletedCanvases`), even when a settle or a scheduled save touches the store before the next open. Nothing here is undoable, and no poster is deleted.
 
 `renameActiveCanvas` renames and saves at once (not undoable). `enterProject` picks the project's last active canvas (else the first, else creates one), opens it, then initialises the Library and prunes its virtual canvas roots. `leaveProject` saves, takes the unsaved content around `reset()` (the gate must not sit over a live canvas — C3) and closes the project.
 
@@ -294,12 +300,12 @@ StorageAdapter
 ```text
 "broll-canvas" (version 2)
  ├─ "canvases"   key = canvas id     value = CanvasDoc (the whole document as one record)
- ├─ "canvasMeta" key = canvas id     value = CanvasMeta { id, name, updatedAt, projectId?, nodeCount }
+ ├─ "canvasMeta" key = canvas id     value = CanvasMeta { id, name, updatedAt, projectId?, nodeCount, derivedFrom? }
  ├─ "meta"       key = "index"       value = WorkspaceIndex { order, activeId }
  └─ "posters"    key = blob key      value = PosterRecord { buf: ArrayBuffer, type }
 ```
 
-`canvasMeta` is the list row of each document, built by the pure `canvasMetaOf(doc)`. `saveCanvas` and `deleteCanvas` write `canvases` and `canvasMeta` in ONE readwrite transaction. `listCanvases` reads `canvasMeta` only: it compares `count()` of both stores (no values read) and, only when they differ, rebuilds the missing metas and drops orphan metas. The version 1 → 2 upgrade creates `canvasMeta` and backfills it with ONE cursor pass inside the upgrade transaction. The key-only reads never read a value; `getMany` reads several records in one readonly transaction and counts `posterReads` per record.
+`canvasMeta` is the list row of each document, built by the pure `canvasMetaOf(doc)` (a canvas drawn from a plan carries `derivedFrom { planId, section? }` there, so the tab strip and safe delete know it without loading the document). `saveCanvas` and `deleteCanvas` write `canvases` and `canvasMeta` in ONE readwrite transaction. `listCanvases` reads `canvasMeta` only: it compares `count()` of both stores (no values read) and, only when they differ, rebuilds the missing metas and drops orphan metas. The version 1 → 2 upgrade creates `canvasMeta` and backfills it with ONE cursor pass inside the upgrade transaction. The key-only reads never read a value; `getMany` reads several records in one readonly transaction and counts `posterReads` per record.
 
 One connection per adapter, memoized; `blocking` closes it; `close()` lets a factory reset delete the database. `PosterRecord` stores an `ArrayBuffer` plus the MIME type so the record survives structured clone everywhere. `setStorage(adapter)` installs an alternate backend; `getStorage()` lazily builds `IdbStorage`.
 
@@ -322,12 +328,12 @@ The `posters` store is the app's generic blob store, keyed by prefix: `poster:<n
 
    A recognised word takes all five retired keys with it (`status`, `progressPct`, `progressNote`, `lastRunAt`, `lastResultNodeId`); `at` = `lastRunAt`, else the document's `updatedAt`; a stored `lastRun` is never overwritten (only its empty slots take moved text when it ended the same way), so it is idempotent.
 3. The note arrows dropped: a document that does not declare `schemaVersion >= 14` loses every edge whose `data.kind` is `"note"`, whose `sourceHandle` is `"note-out"` or whose `targetHandle` is `"note"` — the arrows an older save drew from a sticky note to a card. The text label attaches to nothing now (it has no ports), so such an edge would name a port no manifest declares. The texts stay; dropping an edge is idempotent. The same inverted gate as the two rewrites above, before the stamp.
-4. The stamp: any version that differs from `SCHEMA_VERSION` is restamped and loads best-effort. The funnel never rejects.
+4. The stamp: any version that differs from `SCHEMA_VERSION` is restamped and loads best-effort. The funnel never rejects. It also covers version 15 (`derivedFrom`), which has nothing to rewrite: every step spreads the document, so a stored flag passes through byte for byte and none is ever invented.
 5. The unconditional normalizations: the transient keys stripped from every node and edge; `zIndex` stripped (edges inherit a node's `zIndex` and vanish); result cards without a `seq` get one; every edge gets `type: "flow"`, the default `data`, a normalized `slot`, and a target handle decided by its target's MANIFEST (`repairTargetHandle`: a declared or absent handle stays; an undeclared `in` becomes `ref` only on a type that declares `ref` and no `in`; any other undeclared handle goes back to `in` on a type that declares `in`; an unregistered target type is left alone).
 
 Sizes are not migrated: `loadDoc`'s `normalizeNodes` gives every declared card its declared box on every load.
 
-`SCHEMA_VERSION` is `14`. What each number declares (stamp-only unless marked): 1 the first shape · 2 the `seq` fill · 3 `cancelled` · 4 the edge `slot` · 5 provenance (`runId`, `aspect`, `mode`) · 6 the generator rename (rewriting) · 7 the Inspector fields (`name`, `trim`, `speed`, `mediaDurationSec`) · 8 the colour grade (`adjust`) · 9 the provider media ref · 10 the edge repair (runs on every load) · 11 the transient keys never saved (stripped on every load) · 12 the run outcome fields (`lastRun`, `needsProbe`, `unreadable`) · 13 the status-word rewrite (rewriting) · 14 the note arrows dropped (rewriting: the text label has no ports). `tests/migrations.test.ts` pins every one.
+`SCHEMA_VERSION` is `15`. What each number declares (stamp-only unless marked): 1 the first shape · 2 the `seq` fill · 3 `cancelled` · 4 the edge `slot` · 5 provenance (`runId`, `aspect`, `mode`) · 6 the generator rename (rewriting) · 7 the Inspector fields (`name`, `trim`, `speed`, `mediaDurationSec`) · 8 the colour grade (`adjust`) · 9 the provider media ref · 10 the edge repair (runs on every load) · 11 the transient keys never saved (stripped on every load) · 12 the run outcome fields (`lastRun`, `needsProbe`, `unreadable`) · 13 the status-word rewrite (rewriting) · 14 the note arrows dropped (rewriting: the text label has no ports) · 15 a canvas drawn from a plan (`derivedFrom`). `tests/migrations.test.ts` pins every one.
 
 ### Projects
 
@@ -415,6 +421,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 | Content compares `data` by identity; a node with `dragging: true` keeps its pre-drag baseline. | Conservative (an in-place change wrapped in a new object still counts); a drag frame costs one lookup per node and the drag END is the one bump. | A shallow compare of `data`; rebuilding a baseline string per write. |
 | React Flow's transient keys are never saved, and `migrateDoc` strips them (including `measured`) on every load. | One transient list for save and load; a selection never autosaves; the declared geometry re-derives `measured` in memory. | Keeping an old `measured`; saving what React Flow writes. |
 | `persistedNode` returns the same object when nothing is transient. | `serialize` and `migrateDoc` copy nothing when there is nothing to strip. | Always copying. |
+| A canvas drawn from a plan is a FLAG on its document (`derivedFrom`), and the store's one `setState` refuses a write that changes the set of node or edge ids unless it runs inside `withDerivedWrite`. | The bus refuses the structural commands, but a door the flags missed (a new command, a plugin) must still not draw on the plan's canvas; one check in the one funnel covers every writer, and a set comparison (not an order one) lets the piles reorder cards. | A second store for plan canvases; a check in every store action; a read-only canvas (moving, selecting and editing a prompt must stay free). |
+| `withDerivedWrite` is a synchronous, re-entrant counter; `undo` / `redo` open it themselves, `loadDoc` / `reset` are exempt as baselines. | The builder's write is one synchronous store write; a restore never makes a new structure. | An async door (a write after an `await` would slip outside); refusing undo (a moved card must still move back). |
 | `RF_NODE_ONLY_KEYS` (kernel) stays separate from `TRANSIENT_NODE_KEYS` (state). | The kernel may not import src/state, and that list answers another question. | Moving the transient list into the kernel. |
 | An equal view is no store write; a drag end calls `commitDrag()`. | React Flow's `onMoveEnd` after an open hands back a new equal object; a pointer lost mid-drag must still save. | Relying on React Flow alone. |
 | ONE graph index module merges the index, keys and hooks with the node facts. | One subscription answers every card; there is one place to test against the oracles. | A separate graph-facts module. |
@@ -474,6 +482,10 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 | Safe delete chooses neighbours inside the active project and refuses on a single-canvas project; `mode` is required. | A silent purge is data loss; a destructive command must never run from a bare Enter. | A default mode. |
 | Deleting a canvas never deletes posters. | They are shared (C13). | Deleting them with the canvas. |
 | An imported canvas gets a NEW id and runs `migrateDoc`. | Never overwrite its origin; one funnel. | Keeping the exported id. |
+| An imported or duplicated canvas is always FREE (`derivedFrom` stays behind). | The plan draws only its own canvas; a copy the plan does not know about would refuse every edit with nobody to redraw it. | Copying the flag. |
+| `upsertDerivedCanvas` writes inside the lane: an empty, unknown or deleted id makes a new canvas, a plan's canvas is replaced in place, a free canvas is never overwritten (`REJECTED`). | The builder can always draw (a canvas the person deleted comes back under a new id); a deleted id is never written again; a person's own canvas is never lost to a plan. | Reusing a deleted id; overwriting whatever id the plan names. |
+| On the OPEN canvas the builder's drawing lands in ONE store write without a snapshot, keeps the view and the selection of what stays, and clears both undo stacks; `saveNow` writes what the store holds. | The person keeps looking where they were; an undo must never bring back cards the plan no longer has; one save path (the scheduler's) writes the open canvas. | `loadDoc` (it moves the view and drops the selection); keeping the old history; writing the document beside the store. |
+| Safe delete moves the cards to the nearest FREE canvas (left first) and opens it; with none free it is refused before anything changes. | A plan's canvas never takes cards the plan did not draw; the person sees where their cards went. | Merging into the left neighbour whatever it is; deleting anyway. |
 
 ### Storage and migrations
 
@@ -483,6 +495,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 | One memoized connection per adapter; a closer is registered for the reset. | A 500-file drop must not open 500 connections; a reset must not be blocked. | A connection per call. |
 | A `canvasMeta` store holds each document's list row, written in the same transaction as the document; `listCanvases` reads it only, with a `count()`-based self-heal that drops orphan metas. | Deriving the list from the documents deserializes every whole document; the list must never disagree with the store. | Deriving the list from every document; a second transaction. |
 | `canvasMetaOf` omits `projectId` when absent and counts nodes (0 for a malformed record). | A derived row never invents a field; adoption reads "unstamped" as absent. | Always writing `projectId`. |
+| `canvasMetaOf` copies a plan canvas's `derivedFrom` as `{ planId, section? }` (no build time). | The tab strip and safe delete tell a plan's canvas from a free one by the row alone; the build time changes on every draw and the list does not need it. | Loading every document to find the plan canvases. |
+| Version 15 (`derivedFrom`) is stamp-only. | Every canvas saved before it is free; there is nothing to rewrite, and the generic stamp keeps a stored flag byte for byte. | A rewriting step that adds `derivedFrom: null` to every document. |
 | The upgrade gates stores on `oldVersion` and backfills metas with a cursor inside the upgrade transaction. | The open resolves after the last meta is written; a fresh and an old profile take the same path. | A lazy backfill on the first list; `getAll` in the upgrade. |
 | Key-only and batched reads are OPTIONAL adapter methods with per-key fallbacks; `getMany` counts `posterReads` per record. | A thumb index and a poster sweep need keys, not bytes; an alternate backend stays valid; the bench's "no poster read after an open" keeps its meaning. | Making them required; one count per batch. |
 | Posters are `{ buf: ArrayBuffer, type }` records. | Structured clone works everywhere, including Node. | `Blob` values. |
@@ -531,7 +545,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 
 - **I5** — one user action = one snapshot at the doorway; background patches and settles never snapshot; undo keeps the current run outcome (`carrySettled`, the ledger).
 - **I6** — only content bumps `rev`; the save scheduler writes content 1.5 s after the last change and within 10 s of the first unsaved one, a view-only move 8 s after the last move, never during a gesture or an open, in an idle slice, one save at a time, and flushes on a switch, leaving the project, the page hiding and the window closing; nothing changed = nothing scheduled; no save before a canvas is open.
-- **I7 / C21** — every `CanvasDoc` shape change bumps `SCHEMA_VERSION` (14) with a migration and a test in the same commit; a mismatch restamps and normalizes, never rejects; a migration never invents fields.
+- **I7 / C21** — every `CanvasDoc` shape change bumps `SCHEMA_VERSION` (15) with a migration and a test in the same commit; a mismatch restamps and normalizes, never rejects; a migration never invents fields.
+- **Derived canvases** — on a canvas drawn from a plan, only `withDerivedWrite` (the plan builder through `upsertDerivedCanvas`), a baseline (`loadDoc` / `reset`) or a restore (`undo` / `redo`) may change the set of node or edge ids; every structure command declares `structural: true`; an imported or duplicated canvas never carries `derivedFrom`; the builder never overwrites a free canvas; a plan's canvas never receives a safe delete's cards.
 - **S** — a card's live run state lives only in the run registry, never in node data, a snapshot or a save; its outcome is written only by `settleNodeRun(s)` on the captured canvas (or by the load-time migration); every canvas load and save runs on the lane; a lane callback never awaits another lane call.
 - **I10** — canvases, documents and sequences are per project; the `deleteProject` cascade stays intact.
 - **I11 / C24** — storage holds bytes once; posters are referenced by key.
@@ -554,17 +569,17 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 | [src/BrollCanvasApp.tsx](../../src/BrollCanvasApp.tsx) | the one mountable component, the boot chain, the gate branch, the `.view-host` shell tree |
 | [src/BootSplash.tsx](../../src/BootSplash.tsx) | the splash driven by `bootStage` |
 | [src/state/appStore.ts](../../src/state/appStore.ts) | `useApp`: UI state, preferences, toasts |
-| [src/state/canvasStore.ts](../../src/state/canvasStore.ts) | `createCanvasStore`, `canvasStore`, `useCanvas`, `withContentRev`, `applyNodePatches`, the undo stacks, `subscribeViewport`, `sameViewport` |
+| [src/state/canvasStore.ts](../../src/state/canvasStore.ts) | `createCanvasStore`, `canvasStore`, `useCanvas`, `withContentRev`, `applyNodePatches`, the undo stacks, `subscribeViewport`, `sameViewport`, the derived-canvas backstop, `withDerivedWrite`, `isDerivedCanvasOpen` |
 | [src/state/contentRev.ts](../../src/state/contentRev.ts) | `TRANSIENT_NODE_KEYS`, `contentDiff`, `persistedNode` / `persistedEdge` |
 | [src/state/canvasIndex.ts](../../src/state/canvasIndex.ts), [useCanvasIndex.ts](../../src/state/useCanvasIndex.ts) | the graph index, `registerNodeFacts`, the hooks |
 | [src/state/patchQueue.ts](../../src/state/patchQueue.ts) | `queueNodePatch`, `patchQueueOf`, `queueMany`, the flush rules |
 | [src/state/nodeOutcomeSink.ts](../../src/state/nodeOutcomeSink.ts), [outcomeCarry.ts](../../src/state/outcomeCarry.ts), [settleBatch.ts](../../src/state/settleBatch.ts) | the settle sink (open / closed canvas, `placeOnCanvas`), the undo carry and the ledger, the per-frame ingest batch |
 | [src/state/canvasLane.ts](../../src/state/canvasLane.ts) | `onCanvasLane` |
 | [src/state/saveScheduler.ts](../../src/state/saveScheduler.ts) | the pure save scheduler |
-| [src/state/controller.ts](../../src/state/controller.ts) | `initApp`, `writeCanvas`, the open path, switching, create / duplicate / import / delete, projects entry / leave, ingest, `sweepUnprobed` |
+| [src/state/controller.ts](../../src/state/controller.ts) | `initApp`, `writeCanvas`, the open path, switching, create / duplicate / import / delete, `upsertDerivedCanvas`, projects entry / leave, ingest, `sweepUnprobed` |
 | [src/storage/storage.ts](../../src/storage/storage.ts) | `StorageAdapter`, `IdbStorage`, `canvasMetaOf` |
 | [src/storage/migrations.ts](../../src/storage/migrations.ts) | `migrateDoc`, `rewriteStatusWords`, `repairTargetHandle` |
-| [src/types.ts](../../src/types.ts) | `SCHEMA_VERSION`, `CanvasDoc`, `CanvasMeta`, `RunOutcomeFields` |
+| [src/types.ts](../../src/types.ts) | `SCHEMA_VERSION`, `CanvasDoc`, `CanvasMeta`, `DerivedFrom`, `RunOutcomeFields` |
 | [src/platform/platform.ts](../../src/platform/platform.ts), [src-tauri/src/closing.rs](../../src-tauri/src/closing.rs) | `onAppCloseRequested`; the Rust close handshake |
 | [src/projects/](../../src/projects/) | `useProjects`, the gate, the categories |
 | [src/commands/hooks.ts](../../src/commands/hooks.ts), [src/commands/defs/history.ts](../../src/commands/defs/history.ts) | the snapshot hook, the canvas history provider; `history.undo` / `redo` |
@@ -588,6 +603,8 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 - **The canvas is hidden, not unmounted, on other tabs** — and laid out: a `getBoundingClientRect` inside it returns the real pane size. Do not poll canvas rects while another tab shows; keys there go to the tab's own surfaces.
 - **Do not `openDB` a database somewhere new.** Plugins use `ctx.databases.open`.
 - **A migration must not repair or default.** Absent means the default at read time.
+- **Your write threw `DERIVED_CANVAS`.** The open canvas is drawn from a plan and your write adds or removes a card or an arrow. Change the plan instead; only the plan builder writes such a canvas (`upsertDerivedCanvas`, through `withDerivedWrite`). A new command that adds or removes cards declares `structural: true`, so the bus refuses it before its body runs.
+- **`withDerivedWrite` is synchronous.** A store write after an `await` inside it runs with the door closed again.
 - **A settings change logs the key only** (C30).
 
 ## Terms for the glossary
@@ -609,7 +626,9 @@ A `Snap` holds nodes and edges only; the name and the viewport are not undone.
 - **StorageAdapter** — the storage interface; `IdbStorage` implements it.
 - **CanvasDoc / CanvasMeta** — the saved shape of one canvas / its listing row.
 - **WorkspaceIndex** — `{ order, activeId }`.
-- **SCHEMA_VERSION** — the number every saved canvas carries (14).
+- **SCHEMA_VERSION** — the number every saved canvas carries (15).
+- **canvas drawn from a plan (derived canvas)** — a canvas the plan builder writes whole; its document carries `derivedFrom { planId, section?, builtAt }` and every structure command refuses it. Every other canvas is a free canvas.
+- **`withDerivedWrite`** — the plan builder's door: inside it, a store write may add or remove cards and arrows on a canvas drawn from a plan.
 - **stamp-only version** — a version that declares optional fields and rewrites nothing.
 - **migration funnel** — `migrateDoc`; restamps and normalizes, never rejects.
 - **blob store** — the `posters` object store; the app's one place for bytes.

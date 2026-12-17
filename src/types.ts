@@ -18,7 +18,7 @@ import type { AdjustParams } from "./media/grade/schema";
  *      (stamp-only — a migration never invents them; absent = whole clip, 1×) ·
  *  8 = the colour grade DECLARED (FP1-3): media nodes may carry `adjust`
  *      (AdjustSchema; stamp-only; absent = identity). */
-export const SCHEMA_VERSION = 14; // 14 (text is a free label): the note arrows of older saves leave (migrations.ts dropNoteEdges — the texts stay); 13 (the status words leave node data, the rewriting migration): an old `status` word becomes a `lastRun` (interrupted / failed with its error text MOVED / cancelled / done with its note), `needsProbe` (processing) or nothing (ready / idle); progressPct / progressNote / lastRunAt / lastResultNodeId go with it; an unknown word stays (I20) — migrations.ts; 12 (the node status standard, stamp-only): any node may carry `lastRun` (its last run's outcome, written only by settleNodeRun), `needsProbe` / `unreadable` (media facts) — a migration never invents them (RunOutcomeFields); 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
+export const SCHEMA_VERSION = 15; // 15 (a canvas drawn from a plan, stamp-only): a CanvasDoc may carry `derivedFrom { planId, section?, builtAt }` — the plan builder writes it, a migration never invents it; 14 (text is a free label): the note arrows of older saves leave (migrations.ts dropNoteEdges — the texts stay); 13 (the status words leave node data, the rewriting migration): an old `status` word becomes a `lastRun` (interrupted / failed with its error text MOVED / cancelled / done with its note), `needsProbe` (processing) or nothing (ready / idle); progressPct / progressNote / lastRunAt / lastResultNodeId go with it; an unknown word stays (I20) — migrations.ts; 12 (the node status standard, stamp-only): any node may carry `lastRun` (its last run's outcome, written only by settleNodeRun), `needsProbe` / `unreadable` (media facts) — a migration never invents them (RunOutcomeFields); 11 (transient state is never saved): React Flow's selected / dragging / resizing / measured / internals / positionAbsolute / handles leave every stored node and `selected` every stored edge (contentRev.ts; migrateDoc strips them on every load); 10 (the edge repair): a target handle names a port the target declares (migrations.ts repairTargetHandle); 9 the optional `provider` ref — stamp-only
 
 /** The two cursor tools in the dock. */
 export type Tool = "select" | "hand" | "zoom" | "text"; // zoom = Figma's Z tool; text = a click places a text label
@@ -241,6 +241,21 @@ export interface AssetNodeData extends RunOutcomeFields {
   [key: string]: unknown;
 }
 
+/**
+ * Where a canvas DRAWN FROM A PLAN comes from (SCHEMA_VERSION 15, stamp-only). The plan builder writes the
+ * whole canvas (`upsertDerivedCanvas` in state/controller.ts); every structure command — one that adds or
+ * removes cards or arrows — refuses it with DERIVED_CANVAS, because the person changes the plan and the app
+ * redraws the canvas. Absent = a free canvas (every canvas before v15, every import, every duplicate).
+ */
+export interface DerivedFrom {
+  /** the plan this canvas is drawn from */
+  planId: string;
+  /** the plan's script section (a hook or the body) this canvas shows; absent = the whole plan */
+  section?: string;
+  /** when the builder last drew it (epoch ms) */
+  builtAt: number;
+}
+
 /** One saved canvas document — exactly what goes to storage as JSON. */
 export interface CanvasDoc {
   schemaVersion: number;
@@ -251,6 +266,8 @@ export interface CanvasDoc {
   edges: Edge[];
   updatedAt: number;
   projectId?: string;
+  /** set when the canvas is drawn from a plan (v15) — `serialize()` writes it only when set */
+  derivedFrom?: DerivedFrom;
 }
 
 /** Lightweight listing info for the tab strip. */
@@ -262,6 +279,8 @@ export interface CanvasMeta {
   projectId?: string;
   /** how many cards the document holds (IndexedDB's `canvasMeta` row carries it; another backend may omit it) */
   nodeCount?: number;
+  /** set when the canvas is drawn from a plan (its document's `derivedFrom` without the build time) */
+  derivedFrom?: { planId: string; section?: string };
 }
 
 /** A file arriving from an OS drop, the picker, or browser drag-and-drop. */

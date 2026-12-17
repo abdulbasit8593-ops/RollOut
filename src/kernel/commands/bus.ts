@@ -4,6 +4,7 @@
  *   dispatch(name, params, opts)
  *     → lookup (unknown → UNKNOWN_COMMAND naming the 3 closest names)
  *     → availableWhen guard (probes are INJECTED: the kernel never reads a store)
+ *     → a `structural` command on a canvas drawn from a plan → DERIVED_CANVAS (the injected isDerivedCanvasOpen probe)
  *     → zod parse (BAD_PARAMS with the flattened issues)
  *     → undo:"boundary" ⇒ hooks.snapshot()
  *     → handler(params, ctx)  — active-command flag set for its synchronous window
@@ -24,7 +25,7 @@ import {
   type CommandSpec,
   type UndoMode,
 } from "../protocol/commands";
-import { KernelError, toKernelError } from "../protocol/errors";
+import { DERIVED_CANVAS_DETAIL, DERIVED_CANVAS_MESSAGE, KernelError, toKernelError } from "../protocol/errors";
 import type { EventCtx, EventName } from "../protocol/events";
 import { ID_PREFIXES, newId } from "../protocol/ids";
 import { createActionLog, summarizeParams, type ActionLog } from "./actionLog";
@@ -34,6 +35,8 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
 /** What app code injects. The kernel never imports a store (§4). */
 export interface BusHooks {
   availability(): { canvasOpen: boolean; projectOpen: boolean };
+  /** is the open canvas drawn from a plan? A `structural` command is refused there (DERIVED_CANVAS). Absent = never. */
+  isDerivedCanvasOpen?(): boolean;
   snapshot(): void;
   emit(name: EventName, payload: unknown, ctx?: EventCtx): void;
   log(level: LogLevel, tag: string, text: string, detail?: string, ctx?: EventCtx): void;
@@ -228,6 +231,17 @@ export function createCommandBus(initial?: Partial<BusHooks>): CommandBus {
       if (!isAvailable(spec)) {
         const need = spec.availableWhen === "canvasOpen" ? "an open canvas" : "an open project";
         return fail(new KernelError("NOT_AVAILABLE", `"${name}" needs ${need}.`, "Enter a project first (project.enter), then retry."));
+      }
+      // core change 1 of the harness: a canvas drawn from a plan refuses structure commands — the person changes the
+      // plan and the app redraws it (a throwing probe counts as "no": the canvas store's backstop still holds)
+      if (spec.structural) {
+        let derived = false;
+        try {
+          derived = hooks.isDerivedCanvasOpen?.() === true;
+        } catch (err) {
+          console.warn("[bus] isDerivedCanvasOpen hook threw", err);
+        }
+        if (derived) return fail(new KernelError("DERIVED_CANVAS", DERIVED_CANVAS_MESSAGE, DERIVED_CANVAS_DETAIL));
       }
       const parsed = spec.params.safeParse(params);
       if (!parsed.success) {

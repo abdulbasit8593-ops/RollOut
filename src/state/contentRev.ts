@@ -7,7 +7,8 @@
  *   write that changed it, so a selection click, a React Flow measurement, a
  *   drag frame, an edge remap or a viewport move never bumps it (and so never
  *   autosaves); an add / remove / reorder, a drag END, a data / type / size
- *   change, a rename, an undo or a redo bumps it exactly once.
+ *   change, a rename, a change of the plan a canvas is drawn from
+ *   (`derivedFrom`, SCHEMA_VERSION 15), an undo or a redo bumps it exactly once.
  * - The TRANSIENT keys are React Flow's per-session state on a node or edge.
  *   They are never document data: `serialize()` writes `persistedNode` /
  *   `persistedEdge` and `migrateDoc` strips them from every stored document
@@ -16,6 +17,7 @@
  * Pure: no store, no DOM, no clock. Tested by tests/canvasRev.test.ts.
  */
 import type { Edge, Node } from "@xyflow/react";
+import type { DerivedFrom } from "../types";
 
 /** React Flow's per-session node state: selection, gesture flags, the DOM measurement and its derived handle geometry. */
 export const TRANSIENT_NODE_KEYS = ["selected", "dragging", "resizing", "measured", "internals", "positionAbsolute", "handles"] as const;
@@ -91,6 +93,13 @@ export interface ContentState {
   edges: readonly Edge[];
   name: string;
   projectId?: string;
+  /** the plan the canvas is drawn from (absent = a free canvas) */
+  derivedFrom?: DerivedFrom;
+}
+
+/** Two `derivedFrom` values say the same thing (compared by value: the builder hands a new object every draw). */
+function sameDerivedFrom(a: DerivedFrom | undefined, b: DerivedFrom | undefined): boolean {
+  return a === b || (!!a && !!b && a.planId === b.planId && a.section === b.section && a.builtAt === b.builtAt);
 }
 
 /**
@@ -107,6 +116,7 @@ export interface Committed {
   edges: readonly Edge[];
   name: string;
   projectId?: string;
+  derivedFrom?: DerivedFrom;
 }
 
 export interface ContentDiff {
@@ -117,7 +127,7 @@ export interface ContentDiff {
   /** the node id sequence differs (an add, a remove or a reorder) */
   orderChanged: boolean;
   edgesChanged: boolean;
-  /** the name or the project changed */
+  /** the name, the project or the plan the canvas is drawn from changed */
   headerChanged: boolean;
 }
 
@@ -132,6 +142,7 @@ export function commitContent(next: ContentState): Committed {
     edges: next.edges,
     name: next.name,
     projectId: next.projectId,
+    derivedFrom: next.derivedFrom,
   };
 }
 
@@ -196,10 +207,11 @@ export function contentDiff(committed: Committed, next: ContentState): ContentDi
     committed.edges = edges;
   }
 
-  if (next.name !== committed.name || next.projectId !== committed.projectId) {
+  if (next.name !== committed.name || next.projectId !== committed.projectId || !sameDerivedFrom(next.derivedFrom, committed.derivedFrom)) {
     d.headerChanged = true;
     committed.name = next.name;
     committed.projectId = next.projectId;
+    committed.derivedFrom = next.derivedFrom;
   }
 
   d.changed = d.orderChanged || d.dirtyNodeIds.length > 0 || d.edgesChanged || d.headerChanged;

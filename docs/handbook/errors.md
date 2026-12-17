@@ -19,7 +19,7 @@ KernelError { code: "SCREAMING_CASE", message: "short, card-safe", detail?: "wha
 
 ## The shape
 
-- `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (the list is in [commands.md](commands.md)).
+- `code` is machine-readable (`NOT_CONFIGURED`, `BAD_PARAMS`, `BAD_TRANSITION`, `BAD_PAYLOAD`, `BAD_MANIFEST`, `NETWORK`, `INTERNAL` …). The bus adds `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `DERIVED_CANVAS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`; handlers use `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `NOT_READY` and friends (the list is in [commands.md](commands.md)).
 - `message` is what a card or an agent shows — it **never** contains the code.
 - `detail` is the long part: a stack, a response body, or a checklist that tells the user what to do next (the Google Flow provider's `NETWORK` checklist is the house style). The Terminal prints it under the line.
 - `toJSON()` gives the plain wire shape (never the stack unless it was put in `detail`), so a snapshot of the action log or the run registry is always serializable.
@@ -30,13 +30,14 @@ A `KernelError` passes through; any object with a string `code` is adopted by du
 
 ## How the Terminal shows an error
 
-The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`, `BUSY`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
+The Terminal store subscribes to `command.failed` and writes one line per failure: `warn` when the code is in `SOFT_CODES` (a caller's mistake — `NOT_AVAILABLE`, `BAD_PARAMS`, `UNKNOWN_COMMAND`, `NOT_FOUND`, `REJECTED`, `SINGLE_CANVAS`, `EMPTY_CLIPBOARD`, `CATEGORY_DISABLED`, `NOT_A_GENERATOR`, `EMPTY_DOC`, `WRONG_PROJECT`, `UNSUPPORTED_ITEM`, `UNSUPPORTED_NODE`, `NOT_READY`, `NO_CANVAS_VIEW`, `NO_SELECTION`, `PROJECT_OPEN`, `BUSY`, `DERIVED_CANVAS`), `error` otherwise. A failed run lands as `warn` through the log bridge (`run.statusChanged` / `run.finished` with `status: "failed"`). The line reads `time.ms │ LEVEL │ tag │ text` and the detail prints right under it, indented — no expander; every row offers a copy button, and warnings and errors offer "Copy for AI" (the entry plus its detail). The ring keeps 2500 lines and evicts the oldest NON-error line first, so an error is never pushed out by chatter (C17).
 
 ## Code families
 
 | Family | Codes | Where they are raised |
 | --- | --- | --- |
 | the bus | `UNKNOWN_COMMAND`, `NOT_AVAILABLE`, `BAD_PARAMS`, `BAD_RESULT`, `COMMAND_EXISTS`, `BAD_COMMAND_NAME`, `INTERNAL` | `src/kernel/commands/bus.ts` |
+| a canvas drawn from a plan | `DERIVED_CANVAS` — a `structural` command (one that adds or removes cards or arrows) on a canvas whose document carries `derivedFrom`; message `DERIVED_CANVAS_MESSAGE` ("This canvas is drawn from the plan. Change the plan."), detail `DERIVED_CANVAS_DETAIL` ("Change the plan (plan.patch or the Storyboard); the app redraws this canvas."). The bus refuses the command; the canvas store throws the same error for a structure write outside `withDerivedWrite` | `src/kernel/protocol/errors.ts`, `src/kernel/commands/bus.ts`, `src/state/canvasStore.ts` |
 | runs | `BAD_TRANSITION`, `NOT_FOUND`, `BUSY` (a card that already has an active run — "This card is already working."; the detail names `run.cancel {nodeId}` and the run), `BAD_PARAMS` (a run on a card without its `canvasId`) | `src/kernel/protocol/status.ts`, `src/kernel/runs/runRegistry.ts` |
 | events | `BAD_PAYLOAD`, `BAD_EVENT_NAME` | `src/kernel/protocol/events.ts` |
 | manifests and registries | `BAD_MANIFEST`, `NOT_FOUND` | `src/kernel/protocol/manifests.ts`, `src/kernel/registry/` |
@@ -71,6 +72,7 @@ Both are soft codes in spirit — the Terminal shows the failed run as a warning
 | The detail prints under its line, no expander | a terminal reads top to bottom; a click per detail cost time in every debugging session | a toggle per row |
 | `toJSON()` never includes the stack unless it is in `detail` | the action log and the run registry stay small and serializable | stacks in every log row |
 | `BUSY` is a soft code: a second run on a working card is refused, not crashed | the card is busy, nothing broke; the detail tells the caller (a person or an agent) how to cancel or wait | queueing a second run behind the first; letting two runs race for one card's status |
+| `DERIVED_CANVAS` is its own code, a soft one, with ONE message and ONE detail (constants in `errors.ts`) | the canvas did not break: the caller asked the wrong place — the fix is always the same (change the plan), so a person, an agent and a test all read the same words | `REJECTED` with a free-text reason (an agent could not tell "drawn from a plan" from any other refusal) |
 | `CONFIG_MISSING` and `NOT_CONFIGURED` stay two codes | one names a setting the user can fill in; the other names a transport that cannot start — different fixes, different owners | merging them |
 | A failed run never throws across the bus: the plain error sits on the record and on `run.finished` | a bookkeeping error must not break the work (`safeTransition`) | exceptions from the registry |
 

@@ -61,6 +61,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ files, origin }) => ingestFiles(files, origin ?? centerFlow()),
@@ -75,6 +76,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       params: z.object({ originClient: ClientPointSchema.optional().describe("screen point the grid centres on; default: the screen centre") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: false,
     },
     async ({ originClient }) => {
@@ -97,6 +99,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       result: z.object({ nodeId: z.string().describe("the new node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ kind, pos }) => ({ nodeId: canvasStore.getState().addGenNode(kind, pos ?? centerFlow()) }),
@@ -112,6 +115,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       result: z.object({ nodeId: z.string().describe("the new node id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ pos }) => {
@@ -130,6 +134,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       params: z.object({}),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: false,
     },
     () => canvasStore.getState().deleteSelected(),
@@ -144,6 +149,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       params: z.object({ nodeIds: NodeIdsSchema }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ nodeIds }) => {
@@ -166,6 +172,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       params: z.object({ nodeIds: NodeIdsSchema.optional().describe("select these first; default: the current selection") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ nodeIds }) => {
@@ -242,6 +249,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       result: z.object({ edgeId: z.string().describe("the new edge id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     (p) => {
@@ -271,6 +279,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       params: z.object({ edgeId: z.string().describe("edge id") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ edgeId }) => {
@@ -335,6 +344,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
       result: z.object({ nodeIds: z.array(z.string()).describe("the pasted cards' new ids"), edgeIds: z.array(z.string()).describe("the pasted edges' new ids") }),
       undo: "internal",
       availableWhen: "canvasOpen",
+      structural: true,
       agentVisible: true,
     },
     ({ which, at }) => {

@@ -55,7 +55,11 @@ const DB_NAME = "broll-canvas";
 /** v1: canvases / meta / posters. v2: + canvasMeta (id → CanvasMeta), backfilled at the upgrade. */
 export const CANVAS_DB_VERSION = 2;
 
-/** The list row of a document — what `canvasMeta` holds. Defensive: an odd old record still lists. */
+/**
+ * The list row of a document — what `canvasMeta` holds. Defensive: an odd old record still lists. A canvas
+ * drawn from a plan says which plan (and section) in its row, so the tab strip and safe delete know it
+ * without loading the document.
+ */
 export function canvasMetaOf(doc: CanvasDoc): CanvasMeta {
   const m: CanvasMeta = {
     id: doc.id,
@@ -64,6 +68,7 @@ export function canvasMetaOf(doc: CanvasDoc): CanvasMeta {
     nodeCount: Array.isArray(doc.nodes) ? doc.nodes.length : 0,
   };
   if (doc.projectId !== undefined) m.projectId = doc.projectId;
+  if (doc.derivedFrom) m.derivedFrom = doc.derivedFrom.section !== undefined ? { planId: doc.derivedFrom.planId, section: doc.derivedFrom.section } : { planId: doc.derivedFrom.planId };
   return m;
 }
 

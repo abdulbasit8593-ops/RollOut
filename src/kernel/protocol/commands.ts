@@ -36,6 +36,12 @@ export interface CommandSpec<P = unknown, R = unknown> {
   result?: z.ZodType<R>;
   undo: UndoMode;
   availableWhen?: Availability;
+  /**
+   * A STRUCTURE command: it adds or removes cards or arrows on the open canvas. While the open canvas is
+   * drawn from a plan (`CanvasDoc.derivedFrom`) the bus refuses it with DERIVED_CANVAS, right after the
+   * availability check — the person changes the plan and the app redraws the canvas. Absent = false.
+   */
+  structural?: boolean;
   agentVisible: boolean;
 }
 
