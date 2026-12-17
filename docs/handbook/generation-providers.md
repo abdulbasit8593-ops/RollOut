@@ -36,6 +36,11 @@ interface GenerationProvider {
   downloadAll?(jobId, signal): Promise<ProviderBatch>;  // the whole row: { expected, items[{ blob, poster?, provider? }], errors[], refs? }
   cancel?(jobId): Promise<void>;                 // best-effort courtesy
   pollIntervalMs?; pollTimeoutMs?;               // defaults 2500 ms and 10 min
+  // what the ledger may ask after a restart (all optional)
+  dedupesRequestKey?: boolean;                   // the same requestKey answers the job it already has, never a second charge
+  lookup?(q: { requestKey, jobId | null }, signal): Promise<{ found: true, jobId, status } | { found: false } | { found: "unknown" }>;
+  balance?(signal): Promise<{ amount, unit } | null>;   // what is left on the account (spend.reconcile)
+  account?(): string | null;                     // the account in use, as the person knows it
 }
 ```
 
@@ -58,6 +63,14 @@ The registry (`src/plugins/gen-kit/registry.ts`) holds providers by id together 
 | `flow.downloadMedia {nodeId, quality, allowPaid?}` | fetch the card at a quality; the bytes land as a NEW asset card right of the source (`placeAssetBeside` in `src/canvas/placeBeside.ts`) carrying the same provider ref. A `risk: "spend"` command: an upscale with `allowPaid` has an unknown price (a person's "Approve spending", never an agent); everything else quotes 0 |
 | `flow.pickDownload {nodeId}` | the quality menu — a row click dispatches `flow.downloadMedia` as the person, so a priced choice meets the spend gate's popup |
 
+## Request numbers and the ledger
+
+A request that carries a **request number** (`GenRequest.requestKey` — the engine's batch id, a plan's `plan:<planId>:<slot>:<part>:<runId>:<n>`) is a money record. The kit's loop (`runProviderJob` / `runProviderBatch`), not the provider, writes it in the spend ledger (`src/kernel/spend/ledger.ts`): it AWAITS an `intent` line — the number, the provider, the model, the quote's share (`quoteFor`), the project, the plan (`TransportCtx.planId`) and the whole request — BEFORE `provider.submit`; then a `sent` line with the job id; then an `outcome` line (`done`, `failed`, `cancelled`). A ledger that cannot be written refuses the send (`NOT_AVAILABLE` "The ledger could not be written; nothing was sent."). An ending the kit cannot be sure of — a timeout, a broken connection, a provider error after the send, the app closing — writes no outcome: the request stays **unfinished** (`unfinishedRequests()`), and nothing is re-sent at start-up.
+
+A person resolves an unfinished request from the Activity tab (**Ask the provider** = `spend.resolve`). The kit's `resolveRequest` uses what the provider offers, in this order: `lookup` (a job it has is followed to its end through the same poll loop — no submit; `found: false` = it never got the request: outcome failed, nothing re-sent); else `dedupesRequestKey` (the SAME stored request is sent again with the SAME number: the provider answers the job it already has, so nothing is paid twice); else nothing is sent and the outcome is `unknown`. A recovered result goes to the request's **resume handler**: `registerRequestResume(prefix, fn(intent, batch))` (the longest matching prefix of the number; returns a disposer, registered in `activate()`). A request this session is still running is never resolved (`BUSY`).
+
+`balance` and `account` serve `spend.reconcile`, which compares only for an account the kernel setting `kernel.soleAccounts` lists (a comma list of provider ids: the accounts only this app spends from).
+
 ## The catalog (`models.json`)
 
 Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, capabilities, ui?, price? }`. It is zod-validated at plugin load (`parseModelCatalog`) — a bad entry is a **terminal error naming the field**, never a crash. Two rules with teeth:
@@ -67,7 +80,7 @@ Each entry: `{ id, wireId, kind: "image"|"video", label, tier, testModeWireId?, 
 
 The optional `ui` block (`iconLetter`, `credits`, `badge`, `tags`, `description`) is presentation for the picker and the generator card's model chip (whose one-letter tile is `iconLetter`) — data, never wire.
 
-The optional `price` block (`{ unit: "credits", perItem?, perSecond?, note?, asOf? }`) is what a request costs — catalog metadata, never wire. `quoteFor(providerId, modelId, { count, seconds?, kind? })` (`catalog.ts`) turns it into the quote the bus's spend gate shows a person before `gen.run` spends (`count × (perItem + perSecond × seconds)`); a model without a price has an unknown price, so only a person can run it (an agent gets `NEEDS_APPROVAL`), and so does a model of the other kind than the request (`kind`). The quote prices what your provider really SENDS: when your wire swaps the model (a test mode's cheap tier), answer `pricedModel(kind, appModelId)` on the runtime seam with the app id of the model that goes out, and its entry's price is the one quoted ("… (sent as …)"). Write the price from the provider's own price list with `asOf`, and leave it out when you do not know it — never guess.
+The optional `price` block (`{ unit: "credits" | "usd", perItem?, perSecond?, note?, asOf? }` — a provider's own credits or US dollars; the quote carries the unit and draws only on approvals of it) is what a request costs — catalog metadata, never wire. `quoteFor(providerId, modelId, { count, seconds?, kind? })` (`catalog.ts`) turns it into the quote the bus's spend gate shows a person before `gen.run` spends (`count × (perItem + perSecond × seconds)`); a model without a price has an unknown price, so only a person can run it (an agent gets `NEEDS_APPROVAL`), and so does a model of the other kind than the request (`kind`). The quote prices what your provider really SENDS: when your wire swaps the model (a test mode's cheap tier), answer `pricedModel(kind, appModelId)` on the runtime seam with the app id of the model that goes out, and its entry's price is the one quoted ("… (sent as …)"). Write the price from the provider's own price list with `asOf`, and leave it out when you do not know it — never guess.
 
 ## Node types from the factory
 
@@ -100,6 +113,8 @@ What you inherit without writing it: the queue and its priorities, runs + cancel
 
 | Decision | Why | What we rejected |
 | --- | --- | --- |
+| The KIT writes a request's intent, sent and outcome lines; a provider only answers `lookup` / `dedupesRequestKey` when asked | every provider gets the same money record by construction, and a provider cannot forget to write one | a ledger call inside each provider's client |
+| A request is resolved by asking the provider, in the order lookup → the same request again (only for a provider that dedupes the number) → nothing | asking never buys twice: a lookup sends nothing, a deduping provider answers the job it has; a provider that cannot tell is left alone | re-sending unfinished requests at start-up; re-sending to a provider that does not dedupe |
 | The KIT owns the poll loop; a provider only implements submit / poll / download | cancellation, timeouts and progress behave the same for every provider by construction | a provider-owned promise per job (every provider re-implements abort and timeout) |
 | The kit keeps its TRANSPORT as the internal execution seam and adapts a `GenerationProvider` into it | the engine, the queue and `genFeature` stay unchanged and characterization-tested; providers still get the small contract | rewriting the engine onto the provider shape (risk without benefit) |
 | The gen-kit is a library folder, not a registered plugin; `gen.*` stay on the core bus | zero churn in the command roster and the recipes | moving `gen.*` into a plugin (a roster split and a recipe re-plumb for no user-visible gain) |

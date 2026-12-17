@@ -119,8 +119,11 @@ export interface GenBatchOutcome {
 export interface TransportCtx {
   signal?: AbortSignal;
   progress?: (pct?: number, note?: string) => void;
-  /** correlation ids (runId, nodeId, commandId…) for the transport's own terminal lines */
+  /** correlation ids (runId, nodeId, commandId…) for the transport's own terminal lines; `projectId` (else the run's)
+   *  names the project of a numbered request's ledger lines */
   ctx?: EventCtx;
+  /** the plan a request is for, when it is for one — its ledger lines name it */
+  planId?: string;
 }
 
 /** What a generator implementation must provide (the kit's execution seam). */

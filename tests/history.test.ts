@@ -88,8 +88,8 @@ const entry = (id: string, ts: number, projectId?: string) => ({
 });
 
 describe("broll-kernel v5 + the history key", () => {
-  it("is version 5 with the three Phase 12 stores, and keys sort by time regardless of digit count", () => {
-    expect(KERNEL_DB_VERSION).toBe(5);
+  it("is version 6 (the ledger rode v6) with the three Phase 12 stores, and keys sort by time regardless of digit count", () => {
+    expect(KERNEL_DB_VERSION).toBe(6);
     expect(KERNEL_STORES.runHistory).toBe("runHistory");
     expect(KERNEL_STORES.actionHistory).toBe("actionHistory");
     expect(KERNEL_STORES.runKeys).toBe("runKeys");

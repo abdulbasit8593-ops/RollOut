@@ -35,6 +35,7 @@ import "../../media/mediaWiring";
 import { ensureRunVisible, historyTail, historyTailVersion, subscribeHistoryTail } from "./historyTail";
 import type { StoredRun } from "../../kernel/services/history";
 import { subscribeWorkers, workerRows, workersDisabled, workersVersion } from "../../worker/workersStore";
+import { SpendSection } from "./SpendSection";
 
 /* ---- the registry as an external store: one cached snapshot, invalidated by events and the tick ---- */
 let version = 0;
@@ -365,6 +366,8 @@ export function ProcessesView() {
       </div>
 
       <WorkersSection />
+
+      <SpendSection />
 
       <HistorySection now={now} />
 

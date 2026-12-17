@@ -70,6 +70,7 @@ Declared in `src/state/settingsWiring.ts` under the id `kernel`. Every one is se
 | `zoomSpeed` | enum `slow` / `normal` / `fast` | `normal` | how much one wheel notch or pinch changes the zoom | Settings → Canvas navigation |
 | `uiScale` | enum `100` / `125` / `150` / `175` / `200` | `100` | the interface scale in percent | Settings → Interface |
 | `inspectorPlayback` | enum `play` / `still` | `play` | `play`: selecting a video plays it in the Inspector and loops it inside its trim; `still`: the poster until a click (a sound card always waits for its play button) | Settings → Interface |
+| `soleAccounts` | string | `""` | comma-separated ids of the providers whose account only THIS app spends from; `spend.reconcile` compares a provider's balance with the ledger only when its id is listed (empty = compare nothing) — see [commands.md](commands.md) (the ledger) | `settings.set` |
 | `disabledCorePlugins` | string | `""` | comma-separated ids of bundled plugins switched off in Settings → Plugins; applied at boot before activation | the Switch off / Switch on buttons |
 
 ## Every plugin's settings

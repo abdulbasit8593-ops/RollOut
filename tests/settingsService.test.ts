@@ -166,21 +166,21 @@ describe("the IndexedDB adapters + the kernel database v2", () => {
     await closeKernelDb();
   });
 
-  it("KERNEL_DB_VERSION is 5 with settings + secrets + plugins + recipes + the history stores; the upgrade is idempotent", async () => {
-    expect(KERNEL_DB_VERSION).toBe(5); // Phase 12 added runHistory + actionHistory + runKeys
+  it("KERNEL_DB_VERSION is 6 with settings + secrets + plugins + recipes + the history stores + the ledger; the upgrade is idempotent", async () => {
+    expect(KERNEL_DB_VERSION).toBe(6); // Phase 12 added runHistory + actionHistory + runKeys; the harness the ledger
     expect(KERNEL_STORES).toMatchObject({
       probeCache: "probeCache", settings: "settings", secrets: "secrets", plugins: "plugins", recipes: "recipes",
       runHistory: "runHistory", actionHistory: "actionHistory", runKeys: "runKeys",
     });
     const made: string[] = [];
     upgradeKernelDb({ objectStoreNames: { contains: (n) => n === "probeCache" }, createObjectStore: (n) => made.push(n as string) }, 1);
-    expect(made).toEqual(["settings", "secrets", "plugins", "recipes", "runHistory", "actionHistory", "runKeys"]);
-    // a Phase 10 database (v4: everything but the history stores) gains ONLY those three — nothing is dropped
+    expect(made).toEqual(["settings", "secrets", "plugins", "recipes", "runHistory", "actionHistory", "runKeys", "ledger"]);
+    // a Phase 10 database (v4: everything but the history stores) gains ONLY those three and the ledger — nothing is dropped
     const madeFromV4: string[] = [];
-    upgradeKernelDb({ objectStoreNames: { contains: (n) => !["runHistory", "actionHistory", "runKeys"].includes(n as string) }, createObjectStore: (n) => madeFromV4.push(n as string) }, 4);
-    expect(madeFromV4).toEqual(["runHistory", "actionHistory", "runKeys"]);
+    upgradeKernelDb({ objectStoreNames: { contains: (n) => !["runHistory", "actionHistory", "runKeys", "ledger"].includes(n as string) }, createObjectStore: (n) => madeFromV4.push(n as string) }, 4);
+    expect(madeFromV4).toEqual(["runHistory", "actionHistory", "runKeys", "ledger"]);
     const db = await openKernelDb();
-    expect(db.version).toBe(5);
+    expect(db.version).toBe(6);
     expect(db.objectStoreNames.contains("settings")).toBe(true);
     expect(db.objectStoreNames.contains("secrets")).toBe(true);
     expect(db.objectStoreNames.contains("plugins")).toBe(true);

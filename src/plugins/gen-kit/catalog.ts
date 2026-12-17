@@ -7,7 +7,7 @@
  */
 import type { Aspect, Batch, VideoMode } from "../../types";
 import { getNodeType } from "../../kernel/registry/nodeTypes";
-import type { PriceQuote } from "../../kernel/protocol/commands";
+import type { PriceQuote, PriceUnit } from "../../kernel/protocol/commands";
 import type { ModelEntry } from "./provider";
 import { getGenerationProvider, listGenerationProviders } from "./registry";
 import { providerRuntime } from "./runtime";
@@ -99,6 +99,8 @@ export function clampDuration(videoModelId: string | undefined, durationSec: num
  * list — does not fit it, and the price is not known (a video request naming a free picture model is never priced 0).
  * The price is the one of what the provider REALLY sends: the active provider's runtime answers which of its models
  * that is (`pricedModel` — in test mode its cheap tier; see runtime.ts); only the quote changes, never the request.
+ * The quote is in the unit of that model's price (`price.unit`: credits or usd) — a quote that is not known says
+ * credits unless the model names another unit.
  */
 export function quoteFor(providerId: string, modelId: string, o: { count: number; seconds?: number; kind?: "image" | "video" }): PriceQuote {
   const provider = getGenerationProvider(providerId);
@@ -107,7 +109,7 @@ export function quoteFor(providerId: string, modelId: string, o: { count: number
   const plural = count === 1 ? "" : "s";
   const each = o.seconds !== undefined ? `, ${o.seconds} s${count === 1 ? "" : " each"}` : "";
   const simulated = provider?.simulated === true ? { simulated: true } : {};
-  const unknown = (items: string): PriceQuote => ({ amount: null, unit: "credits", items, ...simulated });
+  const unknown = (items: string, unit: PriceUnit = "credits"): PriceQuote => ({ amount: null, unit, items, ...simulated });
   if (o.kind !== undefined && entry?.kind !== o.kind) {
     // a model that does not make this kind of media: what would be sent is not what any price says
     return unknown(entry ? `${count} ${o.kind}${plural} asked of ${entry.label}, a ${entry.kind} model: it does not fit the request` : `${count} ${o.kind}${plural} asked of model "${modelId}", which the provider does not list: it does not fit the request`);
@@ -120,9 +122,9 @@ export function quoteFor(providerId: string, modelId: string, o: { count: number
   const sentAs = sent === entry ? "" : sent ? ` (sent as ${sent.label})` : ` (sent as "${sentId}", which the catalog does not list)`;
   const items = `${count} ${entry.label} ${entry.kind}${plural}${each}${sentAs}`;
   const p = sent?.price;
-  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return unknown(items);
-  if (p.perSecond !== undefined && o.seconds === undefined) return unknown(items);
-  return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: "credits", items, ...simulated };
+  if (!p || (p.perItem === undefined && p.perSecond === undefined)) return unknown(items, p?.unit);
+  if (p.perSecond !== undefined && o.seconds === undefined) return unknown(items, p.unit);
+  return { amount: count * ((p.perItem ?? 0) + (p.perSecond ?? 0) * (o.seconds ?? 0)), unit: p.unit, items, ...simulated };
 }
 
 /** The kind of a model id in the ACTIVE provider's catalog (undefined = the catalog does not list it) — the writers of a

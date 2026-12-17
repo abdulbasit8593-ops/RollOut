@@ -11,6 +11,7 @@ import { commandBus } from "../../kernel/commands/bus";
 import { runRegistry } from "../../kernel/runs/runRegistry";
 import { deleteAllDatabases } from "../../kernel/services/databases";
 import { settingsService } from "../../kernel/services/settings";
+import { createMemoryLedgerPersistence, ledger } from "../../kernel/spend/ledger";
 
 export const RESET_WORD = "RESET";
 export const FORGET_WORD = "FORGET";
@@ -64,6 +65,9 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
       } catch {
         /* history down must not block a reset */
       }
+      // the money ledger the same way: its queued lines land first, then it writes to memory until the reload
+      await ledger.flush();
+      ledger.persistTo(createMemoryLedgerPersistence());
       await settingsService.clearAll({ secrets: false });
       // the ONE list of databases (kernel/services/databases.ts) — connections are closed first, and
       // "blocked" is reported instead of being mistaken for done (Phase 5, G5). In the browser build the

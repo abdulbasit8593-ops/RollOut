@@ -20,7 +20,10 @@
  * and the existing provider stays the active one. The provider object is ONE
  * module value (re-arming it is a no-op), whose settings come from the latest
  * `armReplayProvider` call. It never configures the provider runtime seam —
- * that slot belongs to the existing provider.
+ * that slot belongs to the existing provider. Asked about an unfinished request
+ * (`lookup`), it always answers "not found": its jobs live in memory and a
+ * restart forgets them, and nothing it made cost anything. Its `account` is the
+ * recorded kit folder's name.
  */
 import { KernelError } from "../../kernel/protocol/errors";
 import { newId } from "../../kernel/protocol/ids";
@@ -285,6 +288,16 @@ export const replayProvider: GenerationProvider = {
 
   async cancel(jobId) {
     jobs.delete(jobId);
+  },
+
+  // a replayed job lives in memory only: after a restart there is nothing to find (and nothing was spent)
+  async lookup() {
+    return { found: false };
+  },
+
+  account() {
+    const root = trimRoot(settingsNow().sourcePath);
+    return root === "" ? null : (root.split("/").pop() ?? null);
   },
 };
 
