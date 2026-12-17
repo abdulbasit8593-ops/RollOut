@@ -69,9 +69,9 @@ from typing import Any, Callable, Dict, Optional
 
 VERSION = "0.3.1"
 WORKER_ID = "python-worker"
-KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault"]
+KINDS = ["pyInfo", "probeAudio", "peaks", "transcribe", "frameSheet", "compareImages", "scanVideo", "seedFault", "loudness", "shots", "voiceActivity", "cropFrame"]
 # the kinds that run on the LIGHT runner thread (never queued behind a transcription)
-LIGHT_KINDS = {"pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo"}
+LIGHT_KINDS = {"pyInfo", "probeAudio", "peaks", "frameSheet", "compareImages", "scanVideo", "loudness", "shots", "voiceActivity", "cropFrame"}
 HEARTBEAT_S = 0.5
 
 # --------------------------------------------------------------------------- the machine stays usable (2026-09-16)
@@ -1090,7 +1090,261 @@ def kind_seed_fault(task: Task) -> Dict[str, Any]:
     return {"out": out, "durationSec": round(written / fps, 3), "fault": fault}
 
 
-HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "peaks": kind_peaks, "transcribe": kind_transcribe, "frameSheet": kind_frame_sheet, "compareImages": kind_compare_images, "scanVideo": kind_scan_video, "seedFault": kind_seed_fault}
+# --------------------------------------------------------------------------- worker kinds v2 (FR-LOC-04, FR-BRF-04, FR-CHK-07/08)
+# loudness · shots · voiceActivity · cropFrame — all LIGHT. No new package: torchaudio's BS.1770 loudness, onnx-asr's
+# Silero VAD (an energy rule when it does not load), PyAV + numpy for pictures. A file that cannot be decoded raises
+# (the loop answers an error line); every loop checks `task.check()` so a cancel stops it.
+
+LOUD_RATE = 48000  # BS.1770's K-weighting is defined at 48 kHz
+LOUD_MIN_SILENCE = 0.25
+LOUD_SILENCE_BELOW = 20.0  # LU under the integrated loudness
+LOUD_FLOOR_DB = -120.0
+
+
+def _decode_mono(path: str, rate: int, task: Task) -> Any:
+    """the first audio track as mono float32 at `rate`, decoded by PyAV; ValueError when there is no audio"""
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    chunks: list = []
+    with av.open(path) as container:
+        streams = [s for s in container.streams if s.type == "audio"]
+        if not streams:
+            raise ValueError(f"no sound in {os.path.basename(path)}")
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=rate)
+        n = 0
+        for frame in container.decode(streams[0]):
+            n += 1
+            if n % CHECK_EVERY == 0:
+                task.check()
+            for f in resampler.resample(frame):
+                chunks.append(f.to_ndarray().reshape(-1))
+        for f in resampler.resample(None):
+            chunks.append(f.to_ndarray().reshape(-1))
+    if not chunks:
+        raise ValueError("no sound could be decoded")
+    return np.concatenate(chunks).astype(np.float32)
+
+
+def kind_loudness(task: Task) -> Dict[str, Any]:
+    """BS.1770 integrated loudness (torchaudio), the sample peak, a short-term curve and the silences"""
+    import numpy as np  # type: ignore
+    import torch  # type: ignore
+    import torchaudio.functional as AF  # type: ignore
+
+    p = task.payload
+    path = str(p.get("path", ""))
+    window = float(p.get("windowSec") or 3.0)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    audio = _decode_mono(path, LOUD_RATE, task)
+    task.progress(40, "measuring")
+    wave = torch.from_numpy(audio).unsqueeze(0)
+    peak = float(np.abs(audio).max()) if audio.size else 0.0
+    peak_db = max(LOUD_FLOOR_DB, 20.0 * float(np.log10(peak))) if peak > 0 else LOUD_FLOOR_DB
+
+    def lufs_of(w: Any) -> Any:
+        if w.shape[-1] < int(0.4 * LOUD_RATE):
+            return None  # BS.1770 needs a 400 ms block
+        v = float(AF.loudness(w, LOUD_RATE))
+        return v if np.isfinite(v) else None
+
+    integrated = lufs_of(wave)
+    windows = []
+    step = int(window * LOUD_RATE)
+    for k, s in enumerate(range(0, wave.shape[-1], step)):
+        task.check()
+        v = lufs_of(wave[:, s : s + step])
+        if v is not None:
+            windows.append({"start": round(s / LOUD_RATE, 3), "lufs": round(v, 2)})
+    silences = []
+    if integrated is not None:
+        # K-weight once, then 100 ms blocks of mean power: a block is quiet when 20 LU under the integrated value
+        k = AF.treble_biquad(wave, LOUD_RATE, 4.0, 1500.0, 1.0 / (2.0 ** 0.5))
+        k = AF.highpass_biquad(k, LOUD_RATE, 38.13, 0.5)
+        blk = int(0.1 * LOUD_RATE)
+        nb = k.shape[-1] // blk
+        if nb > 0:
+            power = (k[0, : nb * blk].reshape(nb, blk) ** 2).mean(dim=1).numpy().astype(np.float64)
+            level = -0.691 + 10.0 * np.log10(np.maximum(power, 1e-12))
+            quiet = (level < integrated - LOUD_SILENCE_BELOW).tolist()
+            times = [i * 0.1 for i in range(nb)]
+            ends = [(i + 1) * 0.1 for i in range(nb)]
+            silences = _spans(quiet, times, ends, LOUD_MIN_SILENCE)
+    return {"integratedLufs": None if integrated is None else round(integrated, 2), "peakDb": round(peak_db, 2), "windows": windows, "silences": silences}
+
+
+def _hist_diff(a: Any, b: Any) -> float:
+    """half the L1 distance of two normalised luma histograms: 0 = same spread of light, 1 = nothing in common"""
+    import numpy as np  # type: ignore
+
+    return float(0.5 * np.abs(a - b).sum())
+
+
+SHOTS_FPS = 10.0
+SHOTS_BINS = 32
+
+
+def kind_shots(task: Task) -> Dict[str, Any]:
+    """cuts by the luma-histogram jump between decoded frames (at most 10 per second); optional mid-shot JPEGs"""
+    import av  # type: ignore
+    import numpy as np  # type: ignore
+
+    p = task.payload
+    path = str(p.get("path", ""))
+    threshold = float(p.get("threshold") if p.get("threshold") is not None else 0.35)
+    min_shot = float(p.get("minShotSec") if p.get("minShotSec") is not None else 0.4)
+    keyframes_dir = p.get("keyframesDir")
+    if not path or not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    cuts: list = []
+    with av.open(path) as container:
+        streams = [s for s in container.streams if s.type == "video"]
+        if not streams:
+            raise ValueError(f"no picture in {os.path.basename(path)}")
+        stream = streams[0]
+        stream.thread_type = "AUTO"
+        duration = _video_seconds(container, stream)
+        fps = float(stream.average_rate) if stream.average_rate else 25.0
+        small = (max(1, int(stream.codec_context.width) // 8), max(1, int(stream.codec_context.height) // 8))
+        prev = None
+        next_t = 0.0
+        last_t = 0.0
+        n = 0
+        for frame in container.decode(stream):
+            n += 1
+            t = _frame_secs(frame, (n - 1) / fps)
+            last_t = t
+            if n % CHECK_EVERY == 0:
+                task.check()
+                if duration > 0:
+                    task.progress(100.0 * t / duration, f"scanned {t:.1f} s")
+            if t + 1e-9 < next_t:
+                continue
+            next_t += 1.0 / SHOTS_FPS
+            while next_t <= t:
+                next_t += 1.0 / SHOTS_FPS
+            g = frame.reformat(width=small[0], height=small[1], format="gray").to_ndarray()
+            h = np.bincount((g.reshape(-1) // (256 // SHOTS_BINS)).astype(np.int64), minlength=SHOTS_BINS).astype(np.float64)
+            h /= h.sum()
+            if prev is not None and _hist_diff(prev, h) > threshold:
+                cuts.append(t)
+            prev = h
+        if duration <= 0:
+            duration = last_t + 1.0 / fps
+    if prev is None:
+        raise ValueError("no picture could be decoded")
+    # a cut that would leave a shot shorter than minShotSec is dropped (the earlier cut stays)
+    bounds = [0.0]
+    for c in cuts:
+        if c - bounds[-1] >= min_shot and duration - c >= min_shot:
+            bounds.append(c)
+    bounds.append(duration)
+    shots = [{"start": round(bounds[i], 3), "end": round(bounds[i + 1], 3)} for i in range(len(bounds) - 1)]
+    if keyframes_dir:
+        os.makedirs(str(keyframes_dir), exist_ok=True)
+        with av.open(path) as container:
+            stream = [s for s in container.streams if s.type == "video"][0]
+            for i, s in enumerate(shots):
+                task.check()
+                out = os.path.join(str(keyframes_dir), f"shot-{i + 1:04d}.jpg")
+                _write_jpeg(_decode_at(container, stream, (s["start"] + s["end"]) / 2.0).to_ndarray(format="rgb24"), out)
+                s["keyframePath"] = out
+    return {"durationSec": round(duration, 3), "shots": shots}
+
+
+VAD_RATE = 16000
+ENERGY_FRAME = 0.03
+_vad_model: Any = None
+_vad_failed = False
+
+
+def _silero() -> Any:
+    """onnx-asr's Silero VAD, loaded once; None when it cannot load (no files, no network)"""
+    global _vad_model, _vad_failed
+    if _vad_model is None and not _vad_failed:
+        try:
+            import onnx_asr  # type: ignore
+
+            # CPU only: a tiny model on the LIGHT lane must not compete with the heavy lane's GPU nor depend on the CUDA arming order
+            _vad_model = onnx_asr.load_vad("silero", providers=["CPUExecutionProvider"])
+        except Exception as e:  # noqa: BLE001
+            _vad_failed = True
+            log("warn", f"Silero VAD did not load ({e}); using the energy rule")
+    return _vad_model
+
+
+def _energy_speech(audio: Any) -> list:
+    """the energy rule: 30 ms frames above (the quiet floor + 12 dB, never under -45 dBFS), gaps under 0.2 s closed"""
+    import numpy as np  # type: ignore
+
+    n = int(ENERGY_FRAME * VAD_RATE)
+    nf = len(audio) // n
+    if nf == 0:
+        return []
+    rms = np.sqrt((audio[: nf * n].reshape(nf, n).astype(np.float64) ** 2).mean(axis=1))
+    db = 20.0 * np.log10(np.maximum(rms, 1e-6))
+    thr = max(float(np.percentile(db, 10)) + 12.0, -45.0)
+    flags = (db > thr).tolist()
+    times = [i * ENERGY_FRAME for i in range(nf)]
+    ends = [(i + 1) * ENERGY_FRAME for i in range(nf)]
+    spans = _spans(flags, times, ends, 0.0)
+    merged: list = []
+    for s in spans:
+        if merged and s["start"] - merged[-1]["end"] < 0.2:
+            merged[-1]["end"] = s["end"]
+        else:
+            merged.append(dict(s))
+    return [s for s in merged if s["end"] - s["start"] >= 0.15]
+
+
+def kind_voice_activity(task: Task) -> Dict[str, Any]:
+    import numpy as np  # type: ignore
+
+    path = str(task.payload.get("path", ""))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    audio = _decode_mono(path, VAD_RATE, task)
+    task.progress(50, "listening")
+    vad = _silero()
+    if vad is not None:
+        try:
+            segs = next(iter(vad.segment_batch(audio[None, :], np.array([len(audio)], dtype=np.int64), VAD_RATE)))
+            speech = [{"start": round(s / VAD_RATE, 3), "end": round(e / VAD_RATE, 3)} for s, e in segs]
+            task.check()
+            return {"engine": "silero", "speech": speech}
+        except Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log("warn", f"Silero VAD failed ({e}); using the energy rule")
+    task.check()
+    return {"engine": "energy", "speech": [{"start": round(s["start"], 3), "end": round(s["end"], 3)} for s in _energy_speech(audio)]}
+
+
+def kind_crop_frame(task: Task) -> Dict[str, Any]:
+    """the frame at its FULL size (never the 480 px thumbnail), cropped to a box of 0..1 fractions, written as a JPEG"""
+    p = task.payload
+    path, out = str(p.get("path", "")), str(p.get("out", ""))
+    _check_in_out(path, out)
+    rgb = _rgb_at(path, float(p.get("timeSec") or 0.0))
+    task.check()
+    H, W = int(rgb.shape[0]), int(rgb.shape[1])
+    box = p.get("box")
+    if box:
+        x0 = min(max(float(box.get("x", 0.0)), 0.0), 1.0)
+        y0 = min(max(float(box.get("y", 0.0)), 0.0), 1.0)
+        x1 = min(x0 + float(box.get("w", 1.0)), 1.0)
+        y1 = min(y0 + float(box.get("h", 1.0)), 1.0)
+        px0, py0 = int(round(x0 * W)), int(round(y0 * H))
+        px1, py1 = max(px0 + 2, int(round(x1 * W))), max(py0 + 2, int(round(y1 * H)))
+        rgb = rgb[py0:py1, px0:px1]
+        if rgb.shape[0] < 2 or rgb.shape[1] < 2:
+            raise ValueError("the box leaves no picture")
+    _write_jpeg(rgb, out)
+    return {"path": out, "width": int(rgb.shape[1]) & ~1, "height": int(rgb.shape[0]) & ~1}
+
+
+HANDLERS: Dict[str, Callable[[Task], Dict[str, Any]]] = {"pyInfo": kind_py_info, "probeAudio": kind_probe_audio, "peaks": kind_peaks, "transcribe": kind_transcribe, "frameSheet": kind_frame_sheet, "compareImages": kind_compare_images, "scanVideo": kind_scan_video, "seedFault": kind_seed_fault, "loudness": kind_loudness, "shots": kind_shots, "voiceActivity": kind_voice_activity, "cropFrame": kind_crop_frame}
 
 
 # --------------------------------------------------------------------------- the loop

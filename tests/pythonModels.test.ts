@@ -242,9 +242,20 @@ describe("the python worker script (media standard S6)", () => {
     expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"compareImages": kind_compare_images/);
     expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"scanVideo": kind_scan_video/);
     expect(WORKER_PY).toMatch(/HANDLERS[^\n]*"seedFault": kind_seed_fault/);
+    for (const [k, fn] of [["loudness", "kind_loudness"], ["shots", "kind_shots"], ["voiceActivity", "kind_voice_activity"], ["cropFrame", "kind_crop_frame"]] as const) {
+      expect(WORKER_PY).toMatch(new RegExp(`HANDLERS[^\\n]*"${k}": ${fn}`));
+    }
     expect(WORKER_PY).toContain("def kind_peaks(task: Task)");
     // a light task goes to its own runner thread
     expect(WORKER_PY).toContain("(light if task.kind in LIGHT_KINDS else heavy).put(task)");
     expect(WORKER_PY).toContain("AudioResampler(format=\"flt\", layout=\"mono\", rate=PEAKS_RATE)");
+  });
+
+  it("FR-LOC-04: the worker protocol pins loudness, shots, voiceActivity and cropFrame as light kinds", () => {
+    for (const k of ["loudness", "shots", "voiceActivity", "cropFrame"]) {
+      expect(PYTHON_WORKER_KINDS).toContain(k);
+      expect(PYTHON_LIGHT_KINDS).toContain(k);
+      expect(pyStrings("LIGHT_KINDS")).toContain(k);
+    }
   });
 });
