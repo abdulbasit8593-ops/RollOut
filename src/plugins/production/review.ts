@@ -56,6 +56,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.approve",
+      risk: "change",
       title: "Approve a take",
       description: "Approve a take: the part of that slot is done and what depends on it may be made. Only a person approves (a click or a key in the Storyboard). An agent is refused with FORBIDDEN unless a person switched \"trust this phase\" on for the stage that makes this part — then the mark is recorded as approved by trust. An agent's own choice is plan.pick.",
       params: z.object({ takeId: z.string().min(1).describe("the take to approve (plan.get lists the takes)"), note: z.string().max(2000).optional().describe("why, in plain words (kept with the mark)") }),
@@ -82,6 +83,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.pick",
+      risk: "change",
       title: "Pick a take",
       description: "Choose a take as the one to use. A pick is NOT an approval: it is recorded as its own mark (by the agent or the person who made it) and the person still approves. When trust is on for the stage that makes this part, an agent's pick also records the approval, by trust.",
       params: z.object({ takeId: z.string().min(1).describe("the take to pick (plan.get lists the takes)") }),
@@ -109,6 +111,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.redo",
+      risk: "change",
       title: "Send a take back",
       description: "Send a take back with a note saying what is wrong: the part of that slot goes to the state redo and is made again. A person or an agent may send a take back.",
       params: z.object({ takeId: z.string().min(1).describe("the take to send back (plan.get lists the takes)"), note: z.string().max(2000).optional().describe("what is wrong and what to change, in plain words") }),
@@ -130,6 +133,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.clearMark",
+      risk: "change",
       title: "Clear a slot's mark",
       description: "Take a part's decision back: it records a clear mark, and the part returns to its take-based state (to review, or nothing). Earlier marks are kept in the history, never deleted.",
       params: z.object({ planId: z.string().min(1).describe("the plan id"), slotId: z.string().min(1).describe("the slot id"), part: PartKindSchema.describe("which part of the slot") }),
@@ -153,6 +157,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.setTrust",
+      risk: "change",
       title: "Trust this phase",
       description: "Switch \"trust this phase\" on or off for one stage of a plan. While it is on, an agent's approval of a take made in that stage is accepted and recorded as approved by trust. A person's decision: refused for agents and plugins. The switch is written into the action log with its source.",
       params: z.object({ planId: z.string().min(1).describe("the plan id"), stage: z.string().min(1).describe("a stage id of the plan's playbook (plan.stage lists them)"), on: z.boolean().describe("true = trust the agent in this stage; false = only a person approves") }),
@@ -174,6 +179,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.requestGate",
+      risk: "change",
       title: "Ask a person to pass a gate",
       description: "Say a stage is ready for the person's yes: its gate goes to waiting and the Storyboard shows it. Nothing else changes; only a person passes a gate. An already passed gate stays passed. The note is written to the Terminal for the person to read.",
       params: z.object({ planId: z.string().min(1).describe("the plan id"), stage: z.string().min(1).describe("a stage id of the plan's playbook"), note: z.string().max(2000).optional().describe("what the person should look at") }),
@@ -204,6 +210,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.passGate",
+      risk: "change",
       title: "Pass a gate",
       description: "Say yes at a stage's gate. Without force it lists the blockers (slots whose parts of that stage have no approved take) and refuses; with force: true it passes anyway and records the gate as forced. The brief gate passes only by confirming the script (plan.confirmScript). A person's decision: refused for agents and plugins.",
       params: z.object({ planId: z.string().min(1).describe("the plan id"), stage: z.string().min(1).describe("a stage id of the plan's playbook"), force: z.boolean().optional().describe("pass although blockers remain (the gate is then recorded as forced)") }),
@@ -238,6 +245,7 @@ export function registerReviewCommands(ctx: PluginContext, repo: PlanRepo): void
   ctx.commands.register(
     {
       name: "plan.confirmScript",
+      risk: "change",
       title: "Confirm the script",
       description: "A person says: this is the script (the file and first line shown at the script gate). It sets the script's confirmedAt and passes the brief gate; until then nothing is proposed, patched or made. A person's decision: refused for agents and plugins.",
       params: z.object({ planId: z.string().min(1).describe("the plan id") }),

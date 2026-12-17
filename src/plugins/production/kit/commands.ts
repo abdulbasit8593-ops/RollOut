@@ -25,6 +25,7 @@ export function registerKitCommands(ctx: PluginContext, repo: PlanRepo): void {
   ctx.commands.register(
     {
       name: "plan.importKit",
+      risk: "change",
       title: "Import a finished kit",
       description: "Read a finished kit folder (folder standard project/1: project.json, media.json, plan/, review/) and import it as a READ-ONLY plan of record in the open project: every media record becomes a take (a missing file a missing take), the kit's marks keep their history and notes, its script counts as confirmed and every gate is passed. Returns the plan id and a report of what was found and guessed.",
       params: z.object({ path: z.string().min(1).describe("the kit folder, an absolute path (it is only read, never changed)") }),

@@ -105,6 +105,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
   ctx.commands.register(
     {
       name: "plan.create",
+      risk: "change",
       title: "Create a plan",
       description: "Start the plan of record of one ad in the open project: it pins the playbook version (the newest unless version is given) by keeping a frozen copy, reads the script into sections and lines (from its text with headings, or from structured sections given as they are), and waits at the script gate until a person confirms the script. Returns the new plan's id.",
       params: z.object({
@@ -172,6 +173,7 @@ export function registerPlanCommands(ctx: PluginContext, repo: PlanRepo): void {
   ctx.commands.register(
     {
       name: "plan.archive",
+      risk: "change",
       title: "Archive a plan",
       description: "Hide a plan from the plan list (archived: true) or bring it back (archived: false). Nothing is deleted. A person's decision: refused for agents and plugins.",
       params: z.object({

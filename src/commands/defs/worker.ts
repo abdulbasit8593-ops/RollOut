@@ -16,6 +16,7 @@ export function registerWorkerCommands(bus: CommandBus): void {
     bus,
     {
       name: "worker.kill",
+      risk: "change",
       title: "Kill worker",
       description:
         "Terminate an OS worker process (the Activity Workers section's Kill). The supervisor restarts it fresh — the crash strike counter resets, a kill is a restart button. Desktop only.",

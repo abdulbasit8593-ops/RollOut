@@ -133,6 +133,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.list",
+      risk: "read",
       title: "List documents",
       description: "The documents of the open project: id, name and counts. A project has one script document.",
       params: z.object({}),
@@ -153,6 +154,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.get",
+      risk: "read",
       title: "Read a document",
       description: "The whole script with every id an agent needs: groups (hooks / paragraphs), lines with their H1-L2 index, text, duration, model, extra words, and each B-roll mark with its character range and assigned clip.",
       params: z.object({ docId }),
@@ -166,6 +168,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.create",
+      risk: "change",
       title: "Create a blank document",
       description: "Start the project's script document (empty; add groups and lines next). Refuses when the project already has one.",
       params: z.object({ name: z.string().trim().min(1).optional().describe('defaults to "Untitled script"') }),
@@ -189,6 +192,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.importText",
+      risk: "change",
       title: "Import a script from text",
       description: "Replace the project document's content with this text — one paragraph per line; lines reading HOOK / BODY (or Hook 1, Paragraph 2 …) become the structure, as a .txt upload does. Master prompts and the document id survive; every existing line, mark and clip is replaced.",
       params: z.object({ name: z.string().trim().min(1).describe("the script's name"), text: z.string().min(1).describe("the script, one paragraph per line") }),
@@ -208,6 +212,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.rename",
+      risk: "change",
       title: "Rename a document",
       description: "Set the document's name.",
       params: z.object({ docId, name: z.string().trim().min(1).describe("the new name") }),
@@ -223,6 +228,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setWordRange",
+      risk: "change",
       title: "Set the word-count range",
       description: "The two-way word slider: lines over wordMin turn orange, over wordMax red.",
       params: z.object({ docId, wordMin: z.number().int().min(1).max(40), wordMax: z.number().int().min(1).max(40) }),
@@ -239,6 +245,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.addGroup",
+      risk: "change",
       title: "Add a hook or paragraph",
       description: "Append an empty group (a hook or a paragraph block) to the document and focus it.",
       params: z.object({ docId, kind: z.enum(["hook", "paragraph"]) }),
@@ -258,6 +265,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.deleteGroup",
+      risk: "change",
       title: "Delete a hook or paragraph",
       description: "Remove a group with every line in it (the source paragraphs it used become available again).",
       params: z.object({ docId, groupId }),
@@ -274,6 +282,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.addLine",
+      risk: "change",
       title: "Add a line",
       description: "Append one line of script to a group.",
       params: z.object({ docId, groupId, text: z.string().trim().min(1).describe("the line's text") }),
@@ -294,6 +303,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.deleteLine",
+      risk: "change",
       title: "Delete a line",
       description: "Remove one line (and its B-roll marks).",
       params: z.object({ docId, lineId }),
@@ -310,6 +320,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setLineText",
+      risk: "change",
       title: "Set a line's text",
       description: "Replace the text of a line. Its B-roll marks are re-found by their words; a mark whose words are gone is dropped.",
       params: z.object({ docId, lineId, text: z.string().describe("the new text") }),
@@ -328,6 +339,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.splitLine",
+      risk: "change",
       title: "Split a line",
       description: "Cut a line in two at a character offset (Enter in the editor). A mark across the cut is dropped; the new line gets the tail.",
       params: z.object({ docId, lineId, offset: z.number().int().min(0).describe("characters from the start of the line") }),
@@ -351,6 +363,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.mergeLine",
+      risk: "change",
       title: "Merge a line with its neighbour",
       description: "Join a line with the previous one (up — Backspace at the start) or the next one (down — Delete at the end).",
       params: z.object({ docId, lineId, direction: z.enum(["up", "down"]) }),
@@ -373,6 +386,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.moveLine",
+      risk: "change",
       title: "Move a line to another group",
       description: "Move one line into another hook or paragraph (its B-roll marks, extras, frames and settings travel with it) at a position — the end of the group when omitted. With docs.splitGroup, this is how the one BODY paragraph docs.importText makes becomes real paragraphs.",
       params: z.object({ docId, lineId, toGroupId: z.string().describe("the hook or paragraph it moves to (docs.get lists the group ids)"), index: z.number().int().min(0).optional().describe("position in the target group (0 = first); the end when omitted") }),
@@ -392,6 +406,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.splitGroup",
+      risk: "change",
       title: "Split a hook or paragraph",
       description: "Cut a group in two before a line: that line and every line after it form a NEW group of the same kind, placed right after the old one. The way to turn the one BODY paragraph docs.importText makes into several paragraphs (each a scene of 2–4 lines, say).",
       params: z.object({ docId, groupId, atLineId: z.string().describe("the line that starts the new group (docs.get lists the line ids)") }),
@@ -414,6 +429,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.markBroll",
+      risk: "change",
       title: "Mark words as a B-roll",
       description: "Highlight a stretch of a line as a B-roll — the words a clip will cover. Name the TEXT (first occurrence unless occurrence says otherwise) or give start / end character offsets. Refuses a range that overlaps an existing mark.",
       params: z.object({
@@ -444,6 +460,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.unmarkBroll",
+      risk: "change",
       title: "Remove a B-roll mark",
       description: "Un-highlight a B-roll mark (its assigned clip goes with it).",
       params: z.object({ docId, lineId, markId: z.string() }),
@@ -461,6 +478,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.assignClip",
+      risk: "change",
       title: "Assign a Library clip to a B-roll",
       description: "Attach a Library item (by id) to a B-roll mark — what picking a clip in the Documents Library panel does; null clears it.",
       params: z.object({ docId, lineId, markId: z.string(), itemId: z.string().nullable().describe("a Library item id (br_…), or null to clear") }),
@@ -489,6 +507,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setActiveBroll",
+      risk: "change",
       title: "Point the Library at a B-roll",
       description: "Make one B-roll mark the active target (the next clip picked in the Library panel goes to it) and reveal its line; null clears the target.",
       params: z.object({ lineId: z.string().nullable(), markId: z.string().optional() }),
@@ -512,6 +531,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setLineDuration",
+      risk: "change",
       title: "Set a line's duration",
       description: `The seconds this line's clip should run — one of its model's options (${MODELS.map((m) => `${m}: ${MODEL_DURATIONS[m].join(" / ")}`).join("; ")}).`,
       params: z.object({ docId, lineId, durationSec: z.number().int().describe("seconds") }),
@@ -530,6 +550,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setLineModel",
+      risk: "change",
       title: "Set a line's model",
       description: `Which video model the line is meant for (${MODELS.join(" or ")}); the duration snaps to that model's options when needed.`,
       params: z.object({ docId, lineId, model: ModelSchema }),
@@ -549,6 +570,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.addExtra",
+      risk: "change",
       title: "Add an extra word",
       description: "Attach an extra word before (left) or after (right) a line — the small chips the generator prompt gets around the line's text.",
       params: z.object({ docId, lineId, side, word: z.string().trim().min(1) }),
@@ -565,6 +587,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.removeExtra",
+      risk: "change",
       title: "Remove an extra word",
       description: "Drop one extra word from a line's left or right side, by its word (first match) or by position.",
       params: z.object({ docId, lineId, side, word: z.string().optional(), at: z.number().int().min(0).optional().describe("0-based position instead of the word") }),
@@ -584,6 +607,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.addMasterPrompt",
+      risk: "change",
       title: "Add a master prompt",
       description: "Add a master prompt to the document (the style / character text every line's prompt starts with) and open it.",
       params: z.object({ docId, name: z.string().trim().min(1).optional().describe("the prompt's name"), text: z.string().optional().describe("the master prompt text"), voice: z.enum(["he", "she"]).optional().describe("the narrator's pronoun: he | she") }),
@@ -604,6 +628,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.setMasterPrompt",
+      risk: "change",
       title: "Edit a master prompt",
       description: "Change a master prompt's name, text or voice (he / she) — only the fields given change.",
       params: z.object({ docId, mpId: z.string().describe("master prompt id (mp_…)"), patch: z.object({ name: z.string().trim().min(1), text: z.string(), voice: z.enum(["he", "she"]).describe("the narrator's pronoun: he | she") }).partial().strict().describe("the fields to change") }),
@@ -620,6 +645,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.deleteMasterPrompt",
+      risk: "change",
       title: "Delete a master prompt",
       description: "Remove a master prompt from the document.",
       params: z.object({ docId, mpId: z.string() }),
@@ -636,6 +662,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.focusGroup",
+      risk: "change",
       title: "Reveal a group",
       description: "Scroll the Brief tab to a hook or paragraph and highlight it.",
       params: z.object({ groupId }),
@@ -652,6 +679,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.delete",
+      risk: "change",
       title: "Delete a document",
       description: "Delete the document — its lines, marks and master prompts. A user's decision: UI only.",
       params: z.object({ docId: z.string() }),
@@ -669,6 +697,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.aiStructure",
+      risk: "outward",
       title: "AI structure",
       description: "Ask the OpenRouter model to split the script into hooks and paragraphs (spends the OpenRouter key: UI only).",
       params: z.object({ docId }),
@@ -686,6 +715,7 @@ export function registerDocsCommands(bus: CommandBus): void {
     bus,
     {
       name: "docs.exportJson",
+      risk: "change",
       title: "Export document JSON",
       description: "Download the document as a JSON file (the Brief tab's Export button). Agents read docs.get instead.",
       params: z.object({ docId }),

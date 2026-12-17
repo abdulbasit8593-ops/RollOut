@@ -67,6 +67,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.ingestFiles",
+      risk: "change",
       title: "Add files to the canvas",
       description: "Place media files on the canvas as asset cards; they are probed in the background. Use when you already have paths — humans drop files or use Import.",
       params: z.object({
@@ -85,6 +86,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.importViaPicker",
+      risk: "change",
       title: "Import…",
       description: "Open the native file picker and add the chosen media to the canvas.",
       params: z.object({ originClient: ClientPointSchema.optional().describe("screen point the grid centres on; default: the screen centre") }),
@@ -104,6 +106,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.addGenerator",
+      risk: "change",
       title: "Add generator",
       description: "Add an image or video generator card.",
       params: z.object({
@@ -123,6 +126,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.addTextNote",
+      risk: "change",
       title: "Add text",
       description: "Place a text label (Excalidraw-style handwriting) on the canvas; it attaches to nothing. The label opens for typing at once; an empty one deletes itself when the typing ends.",
       params: z.object({ pos: PointSchema.optional().describe("flow position; default: the screen centre") }),
@@ -143,6 +147,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.deleteSelection",
+      risk: "change",
       title: "Delete selection",
       description: "Delete the selected nodes and edges.",
       params: z.object({}),
@@ -158,6 +163,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.deleteNodes",
+      risk: "change",
       title: "Delete nodes",
       description: "Delete the given nodes and every edge touching them.",
       params: z.object({ nodeIds: NodeIdsSchema }),
@@ -181,6 +187,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.duplicateSelection",
+      risk: "change",
       title: "Duplicate selection",
       description: "Clone the selected nodes (and the edges between them) 28 px down-right.",
       params: z.object({ nodeIds: NodeIdsSchema.optional().describe("select these first; default: the current selection") }),
@@ -200,13 +207,13 @@ export function registerCanvasCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "canvas.selectAll", title: "Select all", description: "Select every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "canvas.selectAll", risk: "change", title: "Select all", description: "Select every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     () => canvasStore.getState().selectAll(),
   );
 
   reg(
     bus,
-    { name: "canvas.clearSelection", title: "Clear selection", description: "Deselect every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "canvas.clearSelection", risk: "change", title: "Clear selection", description: "Deselect every node and edge.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     () => canvasStore.getState().clearSelection(),
   );
 
@@ -214,6 +221,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.undo",
+      risk: "change",
       title: "Undo",
       description: "Undo the most recent snapshot on this canvas (last-in-first-out).",
       params: z.object({}),
@@ -233,6 +241,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.redo",
+      risk: "change",
       title: "Redo",
       description: "Redo the most recently undone snapshot.",
       params: z.object({}),
@@ -252,6 +261,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.connect",
+      risk: "change",
       title: "Connect",
       description: "Draw an edge between two handles. The registry's wiring rules decide (nodes.describe lists every port and rule); an illegal pair or a duplicate is REJECTED with the reason.",
       params: z.object({
@@ -288,6 +298,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.deleteEdge",
+      risk: "change",
       title: "Delete connection",
       description: "Remove one edge by id.",
       params: z.object({ edgeId: z.string().describe("edge id") }),
@@ -310,6 +321,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.nudgeSelection",
+      risk: "change",
       title: "Nudge the selection",
       description: "Move every selected node by (dx, dy) flow pixels — the arrow keys (1 px; Shift = 10 px). Presses within 600 ms of each other share one undo step.",
       params: z.object({ dx: z.number().default(0), dy: z.number().default(0) }),
@@ -334,6 +346,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.copySelection",
+      risk: "change",
       title: "Copy",
       description: "Copy the selection to the in-app clipboard. scope: nodes = exactly the selected nodes (default); upstream = plus every input they depend on (references, frames, the generator behind a result card — 'copy with workflow'); upstream+results = plus the result cards those nodes made. The whole connected workflow is captured alongside for the paste menu. Bytes are never copied — pasted cards share their media.",
       params: z.object({ scope: z.enum(["nodes", "upstream", "upstream+results"]).default("nodes").describe("what travels with the selection") }),
@@ -349,6 +362,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.pasteGraph",
+      risk: "change",
       title: "Paste",
       description: "Paste the copied selection or its whole workflow at a flow position, with fresh ids. Returns the new node and edge ids in the copied order (the clipboard survives a canvas switch, so this is how a card travels between canvases).",
       params: z.object({
@@ -371,6 +385,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.setNodeParams",
+      risk: "change",
       title: "Set node settings",
       description: "Change generator settings (model, aspect, batch, video model, mode, duration), a text label's text or a card's name — NOT the prompt: a generator's prompt is canvas.commitPrompt. A changed label text is ONE undo step (the label commits once per typing pause); the settings are not undoable — matches the settings pills.",
       params: z.object({ nodeIds: NodeIdsSchema, patch: GenParamsPatchSchema }),
@@ -402,6 +417,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.commitPrompt",
+      risk: "change",
       title: "Set prompt",
       description: "Replace a generator's prompt (one undo step when it actually changed).",
       params: z.object({ nodeId: z.string().describe("generator id"), prompt: z.string().describe("the new prompt") }),
@@ -419,6 +435,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.renameNode",
+      risk: "change",
       title: "Rename card",
       description: "Rename a card; its Library twin (libraryItemId) is renamed too. The same body as node.rename (one undo step when it changed) — prefer node.rename, which also clears an override.",
       params: z.object({ nodeId: z.string().describe("node id"), name: z.string().min(1).describe("new name") }),
@@ -436,6 +453,7 @@ export function registerCanvasCommands(bus: CommandBus): void {
     bus,
     {
       name: "canvas.appendPrompts",
+      risk: "change",
       title: "Append to prompts",
       description: "Append text to the end of every listed generator's prompt (one undo step).",
       params: z.object({ genIds: NodeIdsSchema, text: z.string().min(1).describe("text to append") }),

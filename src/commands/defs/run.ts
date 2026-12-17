@@ -30,6 +30,7 @@ export function registerRunCommands(bus: CommandBus): void {
     bus,
     {
       name: "run.cancel",
+      risk: "change",
       title: "Cancel run",
       description:
         "Stop one queued or running job: by runId (Activity tab, getRuns) or by nodeId (any card whose live status the run is — card 3 of a x4 batch reaches the batch's one run; answers cancelled: 0 when the card already finished). The card turns cancelled (calm, not an error); the provider may still finish server-side.",
@@ -62,6 +63,7 @@ export function registerRunCommands(bus: CommandBus): void {
     bus,
     {
       name: "run.cancelAll",
+      risk: "change",
       title: "Cancel all runs",
       description: "Stop every queued or running generation at once (ingest probes are not cancellable and are left alone). Returns the run ids asked to stop.",
       params: z.object({}),
@@ -81,6 +83,7 @@ export function registerRunCommands(bus: CommandBus): void {
     bus,
     {
       name: "run.show",
+      risk: "change",
       title: "Show run",
       description:
         "Open the Activity tab pointed at one run — live (active/recent) or from the durable history tail (the last 2000 finished runs of this project). Cards carry their runId (the card menu's Show run).",

@@ -104,6 +104,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "create",
+      risk: "change",
       title: "Edit in a new sequence",
       description: "Make a sequence card beside the first of these videos with the videos (and audio cards) as its clips, in order — the card becomes the current sequence, the strip under the canvas opens on it. A video's trim and speed carry over.",
       params: z.object({ nodeIds: z.array(z.string()).min(1).describe("ready video / audio cards; other nodes are skipped"), name: z.string().optional().describe('default "Sequence 01" …') }),
@@ -125,6 +126,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "new",
+      risk: "change",
       title: "New sequence card",
       description: "An empty sequence card at a flow position (the middle of the view when omitted) — the + of the strip under the canvas. It becomes the current sequence; with pick (default true) the popup asks which of this canvas's videos to add.",
       params: z.object({ pos: z.object({ x: z.number(), y: z.number() }).optional(), name: z.string().optional(), pick: z.boolean().default(true).describe("open the Add videos popup") }),
@@ -147,6 +149,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addTo",
+      risk: "change",
       title: "Add to the current sequence",
       description: "Append these videos / audio cards to the end of a sequence card's timeline — the current one when none is named (NOT_FOUND when there is none: make one first). Videos go on the main track, audio on the audio track. One undo step in the Studio's history.",
       params: z.object({ nodeIds: z.array(z.string()).min(1).describe("ready video / audio cards; other nodes are skipped"), sequenceNodeId: z.string().optional().describe("a sequence card; default the current one") }),
@@ -184,6 +187,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setCurrent",
+      risk: "change",
       title: "Open this sequence",
       description: "Make a sequence card the CURRENT sequence: the strip under the canvas opens on its timeline and the Inspector shows its player; later \"Add to the current sequence\" rows append here.",
       params: z.object({ nodeId: z.string().describe("a sequence card") }),
@@ -207,6 +211,7 @@ export function registerSeqCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pickVideos",
+      risk: "change",
       title: "Add videos…",
       description: "UI-only: the popup listing this canvas's ready videos and audio cards with checkboxes; the chosen ones are appended to the sequence card (seq.addTo).",
       params: z.object({ sequenceNodeId: z.string().optional().describe("a sequence card; default the current one") }),

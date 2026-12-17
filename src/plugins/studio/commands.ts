@@ -64,6 +64,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "listSequences",
+      risk: "read",
       title: "List sequences",
       description: "Every sequence (timeline) of the open project, oldest first, with its main track's clips.",
       params: z.object({}),
@@ -81,6 +82,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "createSequence",
+      risk: "change",
       title: "Create a sequence",
       description: "Create a named timeline in the open project from pool cards (READY videos of the open canvas), placed in order on its main track. Empty nodeIds = an empty timeline.",
       params: z.object({ name: z.string().min(1).describe("a name"), nodeIds: z.array(z.string()).describe("pool node ids, in play order") }),
@@ -105,6 +107,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "createSequenceFromMedia",
+      risk: "change",
       title: "New sequence from media",
       description: "Create a NEW timeline in the open project from media handles rather than canvas cards (a plan's approved takes — plan.cut uses it): each clip in the order given on the main track (a sound on the audio track), trimmed to its durationSec. open: true makes it the Studio's active timeline and shows the Studio tab. Returns the sequence id and the clip ids, in order.",
       params: z.object({
@@ -150,6 +153,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addToSequence",
+      risk: "change",
       title: "Add clips to a sequence",
       description: "Append pool cards to the end of a timeline's main track.",
       params: z.object({ sequenceId: z.string(), nodeIds: z.array(z.string()).min(1) }),
@@ -167,6 +171,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "moveClip",
+      risk: "change",
       title: "Reorder a clip",
       description: "Move the main track's clip at index `from` to index `to` (0-based). The timeline's studio.moveClipTo addresses clips by id and any track.",
       params: z.object({ sequenceId: z.string(), from: z.number().int().min(0), to: z.number().int().min(0) }),
@@ -184,6 +189,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "removeClip",
+      risk: "change",
       title: "Remove a clip",
       description: "Remove the main track's clip at an index (0-based); the bytes stay wherever they were.",
       params: z.object({ sequenceId: z.string(), index: z.number().int().min(0) }),
@@ -201,6 +207,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "renameSequence",
+      risk: "change",
       title: "Rename a sequence",
       description: "Set a sequence's name.",
       params: z.object({ sequenceId: z.string(), name: z.string().min(1) }),
@@ -219,6 +226,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "toggleCanvasTimeline",
+      risk: "change",
       title: "Canvas timeline",
       description: "Show or hide the timeline under the canvas (Ctrl+R): the selected video card's own sequence — its clip on the main track, sound inside it, more tracks and drops welcome — with its captions as a lane, the tabs of this canvas's sequences, and a compact player. The dock toolbar makes room while it shows.",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / hidden (false); omit to flip") }),
@@ -237,6 +245,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "openCanvasSequence",
+      risk: "change",
       title: "Open a canvas sequence",
       description: "Show a canvas sequence in the timeline under the canvas: a video card's own (`nodeId` — built on first use from the card, its trim and speed carried; `rebuild` makes it again from the card) or a sequence by id. Opens the panel.",
       params: z.object({ nodeId: z.string().optional().describe("a video card"), sequenceId: z.string().optional().describe("a canvas sequence id"), rebuild: z.boolean().optional().describe("with nodeId: build the card's sequence again from the card") }),
@@ -263,6 +272,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "createCanvasSequence",
+      risk: "change",
       title: "New canvas timeline",
       description: "A new free sequence under the canvas (named for you unless given — \"Timeline 01\" …), opened at once; drop cards onto it. It appears in the Studio's Media › Subprojects as a compound entry.",
       params: z.object({ name: z.string().min(1).optional() }),
@@ -285,6 +295,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "duplicateSequence",
+      risk: "change",
       title: "Duplicate a sequence",
       description: "A copy of a sequence with fresh ids (named \"<name> copy\" unless a name is given); the copy opens.",
       params: z.object({ sequenceId: z.string(), name: z.string().min(1).optional() }),
@@ -304,6 +315,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "deleteSequence",
+      risk: "change",
       title: "Delete a sequence",
       description: "Delete a sequence (its timeline and history). A user's decision: UI only.",
       params: z.object({ sequenceId: z.string() }),
@@ -324,6 +336,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setMediaView",
+      risk: "change",
       title: "Media pane view",
       description: "Set the Studio's Media pane: the top tab (media, audio, text, stickers, effects, transitions, captions, filters, adjustment, templates, ai-avatar), the tab's sidebar item, the search query (words match the name, #tags, @categories, the node type, the length), the sort (added | name | duration) and its direction, grid or list. Omitted fields keep their value.",
       params: z
@@ -355,6 +368,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "export",
+      risk: "change",
       title: "Export…",
       description: "Render the timeline (inside its In / Out points when set) or the selected clips to a file: video + audio or video only as MP4 (WebM when the WebView cannot write MP4) recorded in real time from the same compositor the preview uses, or audio only as an exact offline WAV mix. One cancellable run (it takes as long as the cut plays). The file goes to `path` when given — the extension follows the format — else to the file a save dialog picks, which only the app's own UI can open: an agent gives a path. Desktop only.",
       params: z.object({
@@ -414,6 +428,7 @@ export function registerStudioCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "play",
+      risk: "change",
       title: "Play a sequence",
       description: "Watch the main track big: one cancellable run through the fullscreen player (Esc, ✕ or Processes stops it). UI only.",
       params: z.object({ sequenceId: z.string() }),

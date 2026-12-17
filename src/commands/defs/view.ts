@@ -30,6 +30,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.set",
+      risk: "change",
       title: "Show tab",
       description: "Switch the visible tab by id: canvas, docs (Brief), library, prompts, processes (runs, queue, cancel), settings — or a tab a plugin contributed (the registry decides; an unknown id is NOT_FOUND).",
       params: z.object({ view: z.string().describe("tab id (a registered tab: core or plugin)") }),
@@ -47,6 +48,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.revealNode",
+      risk: "change",
       title: "Reveal a card on the canvas",
       description: "Switch to the Canvas tab and center + select the node with this id (Studio pool entries, run records and clickable Terminal lines all point at cards this way). NOT_FOUND when the id is not on the open canvas.",
       params: z.object({ nodeId: z.string().describe("a node id on the OPEN canvas (e.g. a media pool entry's nodeId)") }),
@@ -69,6 +71,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "tool.set",
+      risk: "change",
       title: "Select tool",
       description: "Choose the cursor tool: select (box-select, drag nodes), hand (pan), zoom, or text (a click places a text label).",
       params: z.object({ tool: z.enum(["select", "hand", "zoom", "text"]).describe("tool id: select (box-select, drag nodes), hand (pan), zoom (click = in, Alt + click = out, drag = zoom to the box), text (click = place a text label)") }),
@@ -79,19 +82,19 @@ export function registerViewCommands(bus: CommandBus): void {
     ({ tool }) => useApp.getState().setTool(tool),
   );
 
-  reg(bus, { name: "view.fitAll", title: "Fit everything in view", description: "Zoom and pan so every node is visible.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => fitAll());
+  reg(bus, { name: "view.fitAll", risk: "change", title: "Fit everything in view", description: "Zoom and pan so every node is visible.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => fitAll());
 
   reg(
     bus,
-    { name: "view.zoomToSelection", title: "Zoom to selection", description: "Zoom to the selected nodes; fits everything when nothing is selected.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "view.zoomToSelection", risk: "change", title: "Zoom to selection", description: "Zoom to the selected nodes; fits everything when nothing is selected.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     () => zoomToSelection(),
   );
 
-  reg(bus, { name: "view.zoomIn", title: "Zoom in", description: "Zoom the canvas in one step.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => {
+  reg(bus, { name: "view.zoomIn", risk: "change", title: "Zoom in", description: "Zoom the canvas in one step.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => {
     getRf()?.zoomIn({ duration: 150 });
   });
 
-  reg(bus, { name: "view.zoomOut", title: "Zoom out", description: "Zoom the canvas out one step.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => {
+  reg(bus, { name: "view.zoomOut", risk: "change", title: "Zoom out", description: "Zoom the canvas out one step.", params: z.object({}), undo: "none", availableWhen: "canvasOpen", agentVisible: true }, () => {
     getRf()?.zoomOut({ duration: 150 });
   });
 
@@ -99,6 +102,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.zoomTo",
+      risk: "change",
       title: "Zoom to 100%",
       description: "Set the zoom factor (1 = 100%).",
       params: z.object({ zoom: z.number().min(MIN_ZOOM).max(MAX_ZOOM).default(1).describe(`zoom factor between ${MIN_ZOOM} and ${MAX_ZOOM}`) }),
@@ -116,6 +120,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.zoomAt",
+      risk: "change",
       title: "Zoom about a point",
       description: "Multiply the zoom by a factor keeping the flow point (x, y) where it is on screen — the zoom tool's click (factor 2) and Alt + click (0.5).",
       params: z.object({
@@ -142,6 +147,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.zoomToRect",
+      risk: "change",
       title: "Zoom to a rectangle",
       description: "Fit a rectangle in flow coordinates into the view — the zoom tool's drag.",
       params: z.object({ x: z.number(), y: z.number(), width: z.number().min(1), height: z.number().min(1) }),
@@ -158,6 +164,7 @@ export function registerViewCommands(bus: CommandBus): void {
     bus,
     {
       name: "view.focusWorkflow",
+      risk: "change",
       title: "Focus the workflow",
       description: "Close every panel (the left dock, the Inspector and its side panels, the Terminal, the fullscreen viewer, the palette and the cheat sheet) and zoom out so the whole workflow is visible. Ctrl+Space.",
       params: z.object({}),
@@ -181,13 +188,13 @@ export function registerViewCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "help.toggleCheatsheet", title: "Keyboard shortcuts", description: "Show or hide the keyboard cheatsheet overlay (mounted inside a project).", params: openFlag, undo: "none", availableWhen: "projectOpen", agentVisible: false },
+    { name: "help.toggleCheatsheet", risk: "change", title: "Keyboard shortcuts", description: "Show or hide the keyboard cheatsheet overlay (mounted inside a project).", params: openFlag, undo: "none", availableWhen: "projectOpen", agentVisible: false },
     ({ open }) => useApp.getState().toggleCheatsheet(open),
   );
 
   reg(
     bus,
-    { name: "help.togglePalette", title: "Command palette", description: "Show or hide the Ctrl+K command palette.", params: openFlag, undo: "none", availableWhen: "always", agentVisible: false },
+    { name: "help.togglePalette", risk: "change", title: "Command palette", description: "Show or hide the Ctrl+K command palette.", params: openFlag, undo: "none", availableWhen: "always", agentVisible: false },
     ({ open }) => useApp.getState().togglePalette(open),
   );
 

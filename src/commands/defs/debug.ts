@@ -15,6 +15,7 @@ export function registerDebugCommands(bus: CommandBus): void {
     bus,
     {
       name: "debug.toggleHud",
+      risk: "change",
       title: "Debug HUD",
       description: "Show or hide the debug overlay in the top-left corner (F8): fps with a frame-time graph, average and worst frame time, slow frames, busy (main-thread lateness), long tasks, the DEV / PROD build badge, store updates and hub events per second, autosaves, JS heap, DOM and media element counts, the declared counters per second, zoom, node / edge counts, pending ingest, waveforms made / read from their stored records, whether a drag is in flight, and the slowest named things of the last ten seconds.",
       params: z.object({ open: z.boolean().optional().describe("force on (true) / off (false); omit to flip") }),
@@ -35,6 +36,7 @@ export function registerDebugCommands(bus: CommandBus): void {
     bus,
     {
       name: "debug.perf",
+      risk: "read",
       title: "Performance snapshot",
       description: "The last second of the debug sampler as numbers (fps, avgMs, maxMs, slow frames, busyMs, long tasks, store updates, hub events, saves, heap MB, DOM and media element counts, every declared counter per second) plus the slowest named things of the last ten seconds, the running totals of the declared counters since the page loaded and the build (dev / prod). Per-second values are zeros until the HUD has been on for a second; the totals always count.",
       params: z.object({}),

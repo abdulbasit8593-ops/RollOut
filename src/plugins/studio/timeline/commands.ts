@@ -86,6 +86,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "getTimeline",
+      risk: "read",
       title: "Read a timeline",
       description: "The whole timeline: tracks (top to bottom), every clip with its id, start / end, source range, speed, volume, transform, keyframes; markers; settings (magnet, snapping, linkage, preview axis); In / Out. No file paths.",
       params: z.object({ sequenceId }),
@@ -101,6 +102,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "getTransport",
+      risk: "read",
       title: "Read the transport",
       description: "Where the playhead is, whether it plays and how fast, what is selected, and which clips are under the playhead.",
       params: z.object({}),
@@ -127,6 +129,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "openSequence",
+      risk: "change",
       title: "Open a sequence in the Studio",
       description: "Make a timeline the one the Studio tab shows and the other studio.* commands act on by default.",
       params: z.object({ sequenceId: z.string() }),
@@ -145,6 +148,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addClips",
+      risk: "change",
       title: "Add pool clips to the timeline",
       description: "Place READY media cards of the open canvas (the pool), Library items (library:<itemId> — any canvas's clip or a scanned folder's, library.list finds them) or canvas sequences (seq:<id>, a compound clip) on a track — the main track when none is named — at a time (the end of the track when omitted). On the main track the magnet keeps clips gapless.",
       params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or library:<itemId> for a Library item, or seq:<id> for a canvas sequence, which lands as a compound clip"), trackId: z.string().optional(), atSec: sec.optional() }),
@@ -176,6 +180,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addTextClip",
+      risk: "change",
       title: "Add a text clip",
       description: "Put a title on a text track (created above the video when none exists) at a time (the playhead when omitted).",
       params: z.object({ sequenceId, text: TextStyleSchema.partial().optional().describe("content, size, colour, align, x / y, bold"), trackId: z.string().optional(), atSec: sec.optional(), durationSec: z.number().min(MIN_CLIP_SEC).max(600).optional() }),
@@ -206,6 +211,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "splitClips",
+      risk: "change",
       title: "Split at the playhead",
       description: "Cut clips in two at a time (the playhead when omitted): the named clips, else the selected ones, else every clip under that time on every track (Ctrl+B / Ctrl+Shift+B).",
       params: z.object({ sequenceId, atSec: sec.optional(), clipIds: optClipIds, all: z.boolean().optional().describe("true = every track (Ctrl+Shift+B), ignoring the selection") }),
@@ -231,6 +237,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "deleteLeft",
+      risk: "change",
       title: "Delete left of the playhead",
       description: "Remove the part of each clip that lies before a time (the playhead when omitted) — the named clips, else the selection, else every clip under that time (Q).",
       params: z.object({ sequenceId, atSec: sec.optional(), clipIds: optClipIds }),
@@ -245,6 +252,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "deleteRight",
+      risk: "change",
       title: "Delete right of the playhead",
       description: "Remove the part of each clip that lies after a time (the playhead when omitted) — the named clips, else the selection, else every clip under that time (W).",
       params: z.object({ sequenceId, atSec: sec.optional(), clipIds: optClipIds }),
@@ -259,6 +267,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "removeClips",
+      risk: "change",
       title: "Delete clips",
       description: "Remove clips (the named ones, else the selection). On the main track the magnet closes the gap; ripple = true closes it on other tracks too (Delete / Shift+Delete).",
       params: z.object({ sequenceId, clipIds: optClipIds, ripple: z.boolean().optional() }),
@@ -273,6 +282,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "moveClipTo",
+      risk: "change",
       title: "Move a clip",
       description: "Put a clip at a time, optionally on another track - or on a NEW track (`newTrack`: a video track at an index above the main track, an audio track below; what a drag above every lane does). Grouped clips (and, with linkage on, a clip and its detached audio) move together. On the main track the magnet reorders; elsewhere an overlap is refused.",
       params: z.object({ sequenceId, clipId, startSec: sec, trackId: z.string().optional(), newTrack: z.object({ kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional() }).optional().describe("make a track of this kind at this index and move the clip onto it") }),
@@ -295,6 +305,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "trimClip",
+      risk: "change",
       title: "Trim a clip",
       description: "Change a clip's source In / Out (seconds of the source file). Trimming In keeps the clip's end where it is; trimming Out keeps its start.",
       params: z.object({ sequenceId, clipId, inSec: z.number().min(0).optional(), outSec: z.number().min(0).optional() }),
@@ -313,6 +324,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "duplicateClips",
+      risk: "change",
       title: "Duplicate clips",
       description: "Copy clips right after themselves (Ctrl+D).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -335,6 +347,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "copyClips",
+      risk: "change",
       title: "Copy clips",
       description: "Copy clips to the Studio clipboard (Ctrl+C); studio.pasteClips places them.",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -353,6 +366,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pasteClips",
+      risk: "change",
       title: "Paste clips",
       description: "Place the copied clips at a time (the playhead when omitted), each on its original track when it still exists (Ctrl+V).",
       params: z.object({ sequenceId, atSec: sec.optional(), trackId: z.string().optional() }),
@@ -378,6 +392,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setClip",
+      risk: "change",
       title: "Set clip properties",
       description: `Change one clip: name, speed (${SPEED_MIN}–${SPEED_MAX}×), volume (0–2), muted, opacity (0–1), enabled (V — a disabled clip stays but neither plays nor exports), transform (position / scale / rotation / flips), crop (null clears), text (for text clips), transitionIn (a crossfade or fade from black; null clears). Only the fields given change.`,
       params: z.object({
@@ -416,6 +431,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setClips",
+      risk: "change",
       title: "Set properties on several clips",
       description: "Apply one properties patch (speed, volume, muted, opacity, transform, transitionIn, adjust — studio.setClip's shape) to the given clips or the selection, in ONE undo step. A field a clip cannot take (a speed on an image, a picture property on audio) is skipped for that clip.",
       params: z.object({
@@ -458,6 +474,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "copyClipProps",
+      risk: "change",
       title: "Copy clip properties",
       description: "Remember properties of a clip (the one selected when omitted) for studio.pasteClipProps: every property, or only the named ones (speed, volume, opacity, transform, transitionIn, adjust). Copies merge; session-only.",
       params: z.object({ sequenceId, clipId: z.string().optional(), props: z.array(z.enum(["speed", "volume", "opacity", "transform", "transitionIn", "adjust"])).optional().describe("omit = every property") }),
@@ -480,6 +497,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pasteClipProps",
+      risk: "change",
       title: "Paste clip properties",
       description: "Apply the copied properties (studio.copyClipProps, or the right-click menus of the Properties pane) to the given clips or the selection — one undo step (studio.setClips underneath).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -512,6 +530,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "dropClips",
+      risk: "change",
       title: "Drop pool clips on a new track",
       description: "What a Media drag onto the timeline does: a NEW track of the kind at the index (video above the main track, audio below), the clips placed on it from atSec one after another. As audio, a video's sound goes on (an audio clip of the same media).",
       params: z.object({ sequenceId, nodeIds: z.array(z.string()).min(1).describe("pool node ids, in order — or library:<itemId> for a Library item, or seq:<id> for a canvas sequence (a compound clip)"), kind: z.enum(["video", "audio"]), index: z.number().int().min(0).optional().describe("track index for the new track; omit = top for video, bottom for audio"), atSec: sec }),
@@ -536,6 +555,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addTrack",
+      risk: "change",
       title: "Add a track",
       description: "Add a video / text track above the main track, or an audio track below it — at the top / bottom, or at a track index (a video track only above the main track, an audio track only below).",
       params: z.object({ sequenceId, kind: KindSchema, name: z.string().trim().min(1).optional(), index: z.number().int().min(0).optional().describe("where in the track list (top to bottom) the new track goes; omit = top for video / text, bottom for audio") }),
@@ -557,6 +577,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "removeTrack",
+      risk: "change",
       title: "Remove a track",
       description: "Remove a track and every clip on it (the main track cannot go).",
       params: z.object({ sequenceId, trackId }),
@@ -574,6 +595,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setTrack",
+      risk: "change",
       title: "Set track properties",
       description: "Rename a track, mute it (no sound), hide it (not in the preview), lock it (no edits).",
       params: z.object({ sequenceId, trackId, patch: z.object({ name: z.string().trim().min(1), muted: z.boolean(), hidden: z.boolean(), locked: z.boolean(), height: z.number().min(24).max(240).describe("the lane's height in px") }).partial().strict() }),
@@ -591,6 +613,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "moveTrack",
+      risk: "change",
       title: "Reorder a track",
       description: "Move a track to an index (0 = top). Video / text tracks stay above the main track, audio tracks below.",
       params: z.object({ sequenceId, trackId, toIndex: z.number().int().min(0) }),
@@ -610,6 +633,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addMarker",
+      risk: "change",
       title: "Add a marker",
       description: "Put a marker on the ruler at a time (the playhead when omitted) — M; Alt+M picks the next colour.",
       params: z.object({ sequenceId, sec: sec.optional(), color: z.string().optional(), label: z.string().optional(), nextColor: z.boolean().optional().describe("pick the next colour of the cycle (Alt+M)") }),
@@ -631,6 +655,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setMarker",
+      risk: "change",
       title: "Edit a marker",
       description: "Move, recolour or label a marker.",
       params: z.object({ sequenceId, markerId: z.string(), patch: z.object({ sec, color: z.string(), label: z.string() }).partial().strict() }),
@@ -645,6 +670,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "removeMarker",
+      risk: "change",
       title: "Remove a marker",
       description: "Take a marker off the ruler.",
       params: z.object({ sequenceId, markerId: z.string() }),
@@ -659,6 +685,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "groupClips",
+      risk: "change",
       title: "Group clips",
       description: "Make clips move together (Ctrl+G).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -680,6 +707,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "ungroupClips",
+      risk: "change",
       title: "Ungroup clips",
       description: "Let grouped clips move on their own again (Ctrl+Shift+G).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -695,6 +723,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "makeCompound",
+      risk: "change",
       title: "Create a compound clip",
       description: "Turn the selected clips (or the given ones) into ONE compound clip holding them as a nested timeline: it sits on the topmost involved video track from the earliest start, spanning to the last end, and moves / trims / splits as one (Alt+G). studio.explodeCompound restores the clips.",
       params: z.object({ sequenceId, clipIds: optClipIds, name: z.string().optional().describe("the compound's name (default: Compound N)") }),
@@ -717,6 +746,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "explodeCompound",
+      risk: "change",
       title: "Ungroup a compound clip",
       description: "Put a compound clip's nested clips back on the timeline at its place — each on its original track when it still exists, else a new one (Alt+Shift+G). The compound's own trim and speed are not applied to them.",
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the compound clip; the one selected clip when omitted") }),
@@ -742,6 +772,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "openCompound",
+      risk: "change",
       title: "Open a compound clip",
       description: "Open a compound clip as its own composition: a tab of its own where the clips inside are edited in isolation (double-click a compound clip). Every edit inside is written back into the compound at once; a compound that was linked to a canvas sequence stops following it at the first edit inside (from then on the compound and the sequence are different things). studio.closeCompound returns to the timeline it sits on.",
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the compound clip; the one selected clip when omitted") }),
@@ -762,6 +793,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "closeCompound",
+      risk: "change",
       title: "Back to the timeline",
       description: "Close an opened compound clip's composition and return to the timeline it sits on (its edits are in the compound already).",
       params: z.object({ sequenceId: z.string().optional().describe("the opened composition; the active one when omitted") }),
@@ -778,6 +810,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "linkClips",
+      risk: "change",
       title: "Link clips",
       description: "Link a video clip and an audio clip so the linkage toggle moves them together (Ctrl+L).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -799,6 +832,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "unlinkClips",
+      risk: "change",
       title: "Unlink clips",
       description: "Break the link between clips.",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -813,6 +847,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "detachAudio",
+      risk: "change",
       title: "Detach audio",
       description: "Split a video clip's sound onto an audio track as its own clip, linked to the video (Ctrl+Shift+S).",
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the video clip; the single selected clip when omitted") }),
@@ -838,6 +873,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addKeyframe",
+      risk: "change",
       title: "Add a keyframe",
       description: "Store property values (opacity, position x / y, scale, rotation, volume) at a moment inside a clip — seconds from the clip's start; the playhead's position in the clip when omitted. Values between keyframes are interpolated.",
       params: z.object({ sequenceId, clipId, atSec: z.number().min(0).optional().describe("seconds into the clip"), props: KeyPropsSchema }),
@@ -861,6 +897,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setKeyframe",
+      risk: "change",
       title: "Edit a keyframe",
       description: "Move a keyframe or change its values.",
       params: z.object({ sequenceId, clipId, keyframeId: z.string(), patch: z.object({ atSec: z.number().min(0), props: KeyPropsSchema }).partial().strict() }),
@@ -878,6 +915,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "removeKeyframe",
+      risk: "change",
       title: "Remove a keyframe",
       description: "Delete one keyframe of a clip.",
       params: z.object({ sequenceId, clipId, keyframeId: z.string() }),
@@ -897,6 +935,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "freezeFrame",
+      risk: "change",
       title: "Freeze frame",
       description: `Split a video clip at a time (the playhead when omitted) and insert a still of that frame between the halves (${IMAGE_DEFAULT_SEC} s by default). The frame is captured from the clip's decoder.`,
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the video clip; the clip under the playhead on the main track when omitted"), atSec: sec.optional(), durationSec: z.number().min(MIN_CLIP_SEC).max(60).optional() }),
@@ -933,6 +972,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setSettings",
+      risk: "change",
       title: "Timeline toggles",
       description: "magnet (the main track closes gaps — P), snapping (edges snap — N), linkage (a video and its detached audio move together — ~), previewAxis (hovering the timeline previews that frame — S).",
       params: z.object({ sequenceId, patch: SettingsSchema }),
@@ -947,6 +987,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setInOut",
+      risk: "change",
       title: "Set In / Out",
       description: "The playback range on the ruler (I / O set them at the playhead; null clears).",
       params: z.object({ sequenceId, inSec: z.number().min(0).nullable().optional(), outSec: z.number().min(0).nullable().optional() }),
@@ -961,6 +1002,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setTimelineProps",
+      risk: "change",
       title: "Timeline settings",
       description: "Rename the timeline or change its frame rate and frame size (the preview's canvas).",
       params: z.object({ sequenceId, patch: z.object({ name: z.string().trim().min(1), fps: z.number().min(1).max(120), width: z.number().int().min(16).max(8192), height: z.number().int().min(16).max(8192) }).partial().strict() }),
@@ -977,6 +1019,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "seek",
+      risk: "change",
       title: "Move the playhead",
       description: "To a time; by frames (±, Shift = 10); or to the start, the end, the previous / next cut point (↑ / ↓), the previous / next marker (Alt+Shift+M / Shift+M).",
       params: z.object({ sec: sec.optional(), deltaFrames: z.number().int().optional(), to: z.enum(["start", "end", "prevCut", "nextCut", "prevMarker", "nextMarker", "in", "out"]).optional() }),
@@ -1008,6 +1051,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "playPreview",
+      risk: "change",
       title: "Play",
       description: "Start playback from the playhead at a rate (1 = normal; the In point when fromIn).",
       params: z.object({ rate: z.number().min(-8).max(8).optional(), fromIn: z.boolean().optional().describe("start from the In point (Shift+Enter)"), loop: z.boolean().optional() }),
@@ -1031,6 +1075,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "pausePreview",
+      risk: "change",
       title: "Pause",
       description: "Stop playback where it is (K).",
       params: z.object({}),
@@ -1042,6 +1087,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "togglePlay",
+      risk: "change",
       title: "Play / pause",
       description: "Space: pause when playing, play at normal speed otherwise.",
       params: z.object({}),
@@ -1066,6 +1112,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "shuttle",
+      risk: "change",
       title: "Shuttle",
       description: "J / K / L: back doubles the backward rate each press (−1, −2, −4…), stop pauses, fwd doubles the forward rate (1, 2, 4…).",
       params: z.object({ dir: z.enum(["back", "stop", "fwd"]) }),
@@ -1091,6 +1138,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "select",
+      risk: "change",
       title: "Select clips",
       description: "set = exactly these clips; add / toggle change the selection; an empty list with set clears it.",
       params: z.object({ sequenceId, clipIds: z.array(z.string()), mode: z.enum(["set", "add", "toggle"]).optional() }),
@@ -1114,6 +1162,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "selectAll",
+      risk: "change",
       title: "Select every clip",
       description: "Ctrl+A on the timeline.",
       params: z.object({ sequenceId }),
@@ -1132,6 +1181,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "selectSide",
+      risk: "change",
       title: "Select left / right of the playhead",
       description: "[ selects every clip that starts before the playhead, ] every clip that ends after it.",
       params: z.object({ sequenceId, side: z.enum(["left", "right"]), atSec: sec.optional() }),
@@ -1151,6 +1201,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "deselect",
+      risk: "change",
       title: "Clear the selection",
       description: "Alt+X / Esc on the timeline.",
       params: z.object({}),
@@ -1162,6 +1213,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setTool",
+      risk: "change",
       title: "Timeline tool",
       description: "select (A): click selects, drag moves; split (B): a click on a clip cuts it there.",
       params: z.object({ tool: z.enum(["select", "split"]) }),
@@ -1173,6 +1225,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "zoom",
+      risk: "change",
       title: "Zoom the timeline",
       description: "pxPerSec sets the scale; factor multiplies it (Ctrl+= / Ctrl+−); fit shows the whole timeline in the given width (Shift+Z).",
       params: z.object({ pxPerSec: z.number().min(MIN_PX_PER_SEC).max(MAX_PX_PER_SEC).optional(), factor: z.number().min(0.1).max(10).optional(), fit: z.number().min(50).optional().describe("the viewport width in px to fit into") }),
@@ -1198,6 +1251,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "zoomFit",
+      risk: "change",
       title: "Fit the timeline",
       description: "Show the whole timeline in the Studio tab's timeline area (Shift+Z).",
       params: z.object({}),
@@ -1220,6 +1274,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "cutClips",
+      risk: "change",
       title: "Cut clips",
       description: "Copy the clips to the Studio clipboard and remove them (Ctrl+X).",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -1243,6 +1298,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setClipsEnabled",
+      risk: "change",
       title: "Activate / deactivate clips",
       description: "A deactivated clip stays on the timeline but neither plays nor exports (V toggles the selection).",
       params: z.object({ sequenceId, clipIds: optClipIds, enabled: z.boolean() }),
@@ -1257,6 +1313,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "toggleMute",
+      risk: "change",
       title: "Mute / unmute clips",
       description: "Flip the sound of the clips (Ctrl+M): all muted when any plays, else all unmuted.",
       params: z.object({ sequenceId, clipIds: optClipIds }),
@@ -1278,6 +1335,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "rotateClips",
+      risk: "change",
       title: "Rotate clips",
       description: "Add degrees to the clips' rotation (R = 90°).",
       params: z.object({ sequenceId, clipIds: optClipIds, degrees: z.number().min(-360).max(360) }),
@@ -1292,6 +1350,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "flipClips",
+      risk: "change",
       title: "Flip clips",
       description: "Mirror the clips horizontally (Ctrl+Shift+F) or vertically.",
       params: z.object({ sequenceId, clipIds: optClipIds, axis: z.enum(["h", "v"]) }),
@@ -1311,6 +1370,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "keyframeHere",
+      risk: "change",
       title: "Keyframe at the playhead",
       description: "Store the selected clip's current opacity, position, scale, rotation and volume as a keyframe at the playhead (Alt+K).",
       params: z.object({ sequenceId, clipId: z.string().optional().describe("the single selected clip when omitted") }),
@@ -1335,6 +1395,7 @@ export function registerTimelineCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setInOutAtPlayhead",
+      risk: "change",
       title: "In / Out at the playhead",
       description: "Set the In (I) or the Out (O) point where the playhead is.",
       params: z.object({ sequenceId, which: z.enum(["in", "out"]) }),

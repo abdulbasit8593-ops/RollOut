@@ -101,6 +101,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "addNode",
+      risk: "change",
       title: "Add a model card",
       description: "Add a Transcribe card or an Audio card at a flow position (the dock's Transcribe button; a drag drops it where released).",
       params: z.object({ type: z.enum([NODE_TRANSCRIBE, NODE_AUDIO]).describe("py.transcribe | py.audio"), pos: z.object({ x: z.number(), y: z.number() }).optional().describe("flow position; default: the screen centre (as the generators)") }),
@@ -125,6 +126,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setParams",
+      risk: "change",
       title: "Transcribe settings",
       description: "Set a Transcribe card's model, language or vocal separation. Not undoable — matches the settings pills.",
       params: z.object({ nodeId, patch: z.object({ model: z.enum(WHISPER_MODELS), language: z.enum(LANGUAGES), separateVocals: z.enum(VOCALS) }).partial().strict() }),
@@ -141,6 +143,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "insertAudioNode",
+      risk: "change",
       title: "Insert the Audio card",
       description: "Replace a video → transcriber connection with video → Audio card → transcriber: the Audio card stands for the video's sound (its waveform) and is what the model reads. Dispatched automatically when a video is connected to a Transcribe card.",
       params: z.object({ edgeId: z.string().describe("the edge from the video card into the transcriber's `in`") }),
@@ -179,6 +182,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setAudioProps",
+      risk: "change",
       title: "Set an audio card's volume / mute",
       description: "An Audio card's own volume (0 … 2, 1 = as recorded) and mute — what the Inspector's Audio section commits; the canvas sequence made from the card carries them. One undo step.",
       params: z.object({ nodeId: z.string().describe("an Audio card"), volume: z.number().min(0).max(2).optional(), muted: z.boolean().optional() }),
@@ -204,6 +208,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "extractAudio",
+      risk: "change",
       title: "Extract audio",
       description: "Give each ready video card an Audio card to its right (video → audio): the video's sound, drawn as a waveform, ready for a Transcribe card. The right-click menu of a video or a batch of videos.",
       params: z.object({ nodeIds: z.array(z.string()).min(1).describe("video cards; other nodes are skipped") }),
@@ -223,6 +228,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "transcribeVideos",
+      risk: "change",
       title: "Extract audio & transcribe",
       description: "For each ready video: an Audio card, then a Transcribe card (video → audio → transcriber), and — unless run is false — the transcription starts at once; each Captions card lands right of its transcriber (the words, the cues, the .srt written beside a disk video). The right-click menu of a video or a batch.",
       params: z.object({ nodeIds: z.array(z.string()).min(1).describe("video cards; other nodes are skipped"), run: z.boolean().default(true).describe("start the transcriptions now (default true)") }),
@@ -244,6 +250,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "transcribe",
+      risk: "change",
       title: "Transcribe",
       description: "Run a Transcribe card now: the connected video's audio goes to the Python worker (Parakeet or Whisper, word timestamps; Demucs for songs) and a Captions card appears to its right (the .srt is written beside a video that lives on disk). The same as gen.run on the card. Desktop only; NOT_AVAILABLE names what is missing.",
       params: z.object({ nodeId }),
@@ -266,6 +273,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "getTranscript",
+      risk: "read",
       title: "Read a transcript",
       description: "The words (text, start, end, probability — the exact moment each was spoken), the subtitle cues (segments) and the language of a Captions card.",
       params: z.object({ nodeId }),
@@ -283,6 +291,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "transcriptSrt",
+      risk: "read",
       title: "Transcript as SRT",
       description: "The Captions card's transcription as SubRip subtitle text: the cues (a sentence, a pause, 42 characters or 5 s each), or with words: true one cue per WORD with its start and end.",
       params: z.object({ nodeId, words: z.boolean().optional().describe("true = one cue per word (the word-by-word file); default the captions") }),
@@ -300,6 +309,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "exportSrt",
+      risk: "change",
       title: "Export subtitles (.srt)…",
       description: "Save the Captions card's subtitles as a .srt file through a save dialog — the captions, or with words: true one cue per word (UI only — an agent reads py.transcriptSrt; the run already wrote both, data.srtPath / data.wordsSrtPath).",
       params: z.object({ nodeId, words: z.boolean().optional().describe("true = the word-by-word file") }),
@@ -324,6 +334,7 @@ export function registerPyCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "info",
+      risk: "read",
       title: "Python environment",
       description: "What the Python worker can do: its Python, whether faster-whisper / Demucs import, CUDA, the Whisper models already downloaded. NOT_AVAILABLE with the reason when the worker is not running.",
       params: z.object({}),

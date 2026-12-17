@@ -38,6 +38,7 @@ export function registerSpendCommands(bus: CommandBus): void {
     bus,
     {
       name: "spend.approve",
+      risk: "change",
       title: "Approve spending",
       description:
         "Approve an amount of credits that paid commands (gen.run, a quality download, an agent's work) may spend in the open project — or only for one plan of it. A paid command draws on it instead of asking again; spend.list shows what is left. Approvals last this session. Only a person can approve, in the app.",
@@ -91,6 +92,7 @@ export function registerSpendCommands(bus: CommandBus): void {
     bus,
     {
       name: "spend.revoke",
+      risk: "change",
       title: "Revoke a spending approval",
       description:
         "Take back an approval of the open project: nothing more can be spent from it. What it already paid for stays recorded (used); a paid command still running finishes on what it held. Only a person can revoke, in the app.",

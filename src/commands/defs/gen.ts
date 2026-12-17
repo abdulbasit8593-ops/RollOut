@@ -167,6 +167,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.newGeneratorFrom",
+      risk: "change",
       title: "New generator from media",
       description: "Add a generator to the right of an image or video card, wired to it as a reference (image → first frame for video generators). Returns the new generator's id — set its prompt with canvas.commitPrompt, its settings with canvas.setNodeParams, then gen.run it.",
       params: z.object({ sourceId: z.string().describe("image or video node id"), kind: GenKindParamSchema }),
@@ -188,6 +189,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.addReferenceUploads",
+      risk: "change",
       title: "Add reference uploads…",
       description: "Open the native picker and wire the chosen images (or videos, when the model allows) into a generator as references.",
       params: z.object({ genId }),
@@ -206,6 +208,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.setFrameUpload",
+      risk: "change",
       title: "Upload a frame…",
       description: "Open the native picker and put the chosen image into a video generator's first or last frame slot.",
       params: z.object({ genId, slot: z.enum(["first", "last"]).describe("frame slot") }),
@@ -224,6 +227,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.assignFrame",
+      risk: "change",
       title: "Set start/end frame",
       description: "Use an image already on the canvas as the first or last frame of every SELECTED video generator (each gets its own clone of the image). Select the generators first.",
       params: z.object({ sourceId: z.string().describe("id of an image node on the canvas"), slot: z.enum(["first", "last"]).describe("frame slot") }),
@@ -243,6 +247,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.assignFrameFromSpec",
+      risk: "change",
       title: "Set frame from an image",
       description: "Use an image that may not be on the canvas (a Library item, a file) as the first/last frame — or an ingredient — of every SELECTED video generator. Select the generators first.",
       params: z.object({ spec: FrameSpecSchema, slot: z.enum(["first", "last", "ingredient"]).describe("frame slot, or ingredient") }),
@@ -261,6 +266,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.spawnFrameGenerators",
+      risk: "change",
       title: "Video generators from images (frame)",
       description: "For each image, add a video generator to its right with that image as the first or last frame. Returns the new generators' ids in the images' order.",
       params: z.object({ imageIds: NodeIdsSchema, slot: z.enum(["first", "last"]).describe("frame slot") }),
@@ -280,6 +286,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.spawnIngredientGenerators",
+      risk: "change",
       title: "Generators from images (ingredients)",
       description: "Add a generator fed by the images as ingredients — one generator for all of them, or one per image. Returns the new generators' ids (one, or one per image in order).",
       params: z.object({
@@ -302,7 +309,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.togglePick", title: "Pick / unpick result", description: "Toggle a result card as a keeper; the rest of its batch piles up.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.togglePick", risk: "change", title: "Pick / unpick result", description: "Toggle a result card as a keeper; the rest of its batch piles up.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ nodeId }) => {
       requireNode(nodeId);
       togglePick(nodeId);
@@ -311,7 +318,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.toggleLike", title: "Like / unlike", description: "Toggle the heart on a card; liked cards never collapse into a pile.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.toggleLike", risk: "change", title: "Like / unlike", description: "Toggle the heart on a card; liked cards never collapse into a pile.", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ nodeId }) => {
       requireNode(nodeId);
       toggleLike(nodeId);
@@ -320,7 +327,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.expandStack", title: "Expand pile", description: "Spread the pile this card sits in (a reference pile or a result batch).", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.expandStack", risk: "change", title: "Expand pile", description: "Spread the pile this card sits in (a reference pile or a result batch).", params: z.object({ nodeId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ nodeId }) => {
       requireNode(nodeId);
       expandStackFor(nodeId);
@@ -329,7 +336,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.expandBatch", title: "Expand batch", description: "Spread a whole result batch into a column.", params: batchParams, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.expandBatch", risk: "change", title: "Expand batch", description: "Spread a whole result batch into a column.", params: batchParams, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ genId, batchId }) => {
       requireGenerator(genId);
       expandBatch(genId, batchId);
@@ -338,7 +345,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.recollapseBatch", title: "Re-pile batch", description: "Pile the unpicked results of a batch back up.", params: batchParams, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.recollapseBatch", risk: "change", title: "Re-pile batch", description: "Pile the unpicked results of a batch back up.", params: batchParams, undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ genId, batchId }) => {
       requireGenerator(genId);
       recollapseBatch(genId, batchId);
@@ -349,6 +356,7 @@ export function registerGenCommands(bus: CommandBus): void {
     bus,
     {
       name: "gen.deleteUnpicked",
+      risk: "change",
       title: "Delete unpicked results",
       description: "Delete every result of a batch that is not picked (one undo step).",
       params: batchParams,
@@ -365,7 +373,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.expandRefs", title: "Show references", description: "Spread a generator's reference pile into a column.", params: z.object({ genId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.expandRefs", risk: "change", title: "Show references", description: "Spread a generator's reference pile into a column.", params: z.object({ genId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ genId }) => {
       requireGenerator(genId);
       expandRefs(genId);
@@ -374,7 +382,7 @@ export function registerGenCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "gen.collapseRefs", title: "Stack references", description: "Pile a generator's unliked ingredient references (frame slots and liked ones stay).", params: z.object({ genId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
+    { name: "gen.collapseRefs", risk: "change", title: "Stack references", description: "Pile a generator's unliked ingredient references (frame slots and liked ones stay).", params: z.object({ genId }), undo: "none", availableWhen: "canvasOpen", agentVisible: true },
     ({ genId }) => {
       requireGenerator(genId);
       collapseRefs(genId);

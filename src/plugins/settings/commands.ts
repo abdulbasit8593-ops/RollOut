@@ -31,6 +31,7 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "factoryReset",
+      risk: "change",
       title: "Factory reset",
       description: "Wipe EVERY project, canvas, document, the whole library, the prompts, every preference (bcv:* keys), the action log, run history and the settings store. Secrets are NOT touched (settings.clearSecrets). The confirm word must be RESET.",
       params: z.object({ confirm: z.string().describe(`must be "${RESET_WORD}"`) }),
@@ -75,6 +76,7 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "clearSecrets",
+      risk: "change",
       title: "Forget every secret",
       description: "Delete every stored secret of every plugin (API keys, tokens). Separate from the factory reset on purpose; the confirm word must be FORGET.",
       params: z.object({ confirm: z.string().describe(`must be "${FORGET_WORD}"`) }),
@@ -93,6 +95,7 @@ export function registerSettingsPluginCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "listPlugins",
+      risk: "read",
       title: "List plugins",
       description: "Every registered plugin with its status (active, failed with the error, disabled), provenance and what it contributes — what the Settings → Plugins card shows.",
       params: z.object({}),

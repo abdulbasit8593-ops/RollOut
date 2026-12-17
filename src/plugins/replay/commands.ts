@@ -97,6 +97,7 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
   ctx.commands.register(
     {
       name: "replay.newDemoPlan",
+      risk: "change",
       title: "Replay: start a demo plan",
       description: "Start a plan of record in the open project that the replay provider makes: titled \"Replay · <kit title>\", pinned to the \"B-rolls over a voice-over\" playbook, provider replay, its script the recorded kit's own — its STRUCTURED script when it has one (project.json's sections with the words plan/plan.json keeps per section, so the kit's sections exist for the word-for-word check), else brief/script.txt. It waits at the script gate like any plan (a person confirms the script). Nothing is generated or charged. Returns the plan's id.",
       params: z.object({}),
@@ -127,6 +128,7 @@ export function registerReplayCommands(ctx: PluginContext, settings: () => Repla
   ctx.commands.register(
     {
       name: "replay.proposePlan",
+      risk: "change",
       title: "Replay: propose the kit's slots",
       description: "Propose the recorded kit's b-roll slots (plan/broll/plan_slots.json) for a plan, through plan.propose: one b-roll slot per entry, with its section, words, idea, start, seconds, start frame and video prompts, and the plan's reference its ref names. They are checked like any proposal and stored only when no blocking fault is left; the answer is plan.propose's { ok, faults, stored } — and, when they were NOT stored, the slots as built, so a caller can fix what the faults name and hand them to plan.propose. Waits for a person to confirm the script.",
       params: z.object({ planId: z.string().min(1).describe("the plan to propose the slots for (plan.list; replay.newDemoPlan makes one)") }),

@@ -7,6 +7,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "toggle",
+      risk: "change",
       title: "Toggle Terminal",
       description: "Open or close the Terminal panel.",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
@@ -24,6 +25,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "clear",
+      risk: "change",
       title: "Clear Terminal",
       description: "Empty the Terminal log (the action log is separate).",
       params: z.object({}),
@@ -37,6 +39,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setChannel",
+      risk: "change",
       title: "Terminal channel",
       description: "Show only the lines of one plugin (its id), the kernel and app lines (core), or everything (all). Lines are attributed by the pluginId the SDK stamps.",
       params: z.object({ channel: z.string().describe("all | core | <pluginId>") }),
@@ -50,6 +53,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setLevel",
+      risk: "change",
       title: "Terminal level",
       description: "Show only the lines of one level (debug | info | warn | error), or all.",
       params: z.object({ level: z.enum(["all", "debug", "info", "warn", "error"]).describe("all | debug | info | warn | error") }),
@@ -63,6 +67,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setTopic",
+      risk: "change",
       title: "Terminal topic",
       description: "Show only the lines about one part of the app (api = the provider service and the agent gateway; generation; commands; runs; canvas; library; documents; studio; media; storage; plugins; workers; settings; app), or all. API problems = topic api + level warn.",
       params: z.object({ topic: z.enum(["all", ...TOPICS]).describe("all or a topic") }),
@@ -76,6 +81,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "setQuery",
+      risk: "change",
       title: "Terminal search",
       description: "Show only the lines whose text, tag, topic or correlation ids (run / node / command / canvas) contain this text; empty = no search.",
       params: z.object({ query: z.string().max(200).describe("a substring, case-insensitive; empty clears") }),
@@ -89,6 +95,7 @@ export function registerTerminalCommands(ctx: PluginContext): void {
   ctx.commands.register(
     {
       name: "resetFilters",
+      risk: "change",
       title: "Terminal — show everything",
       description: "Clear the level, topic, channel and search filters.",
       params: z.object({}),

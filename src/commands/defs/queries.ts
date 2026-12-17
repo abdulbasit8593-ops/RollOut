@@ -39,6 +39,7 @@ export function registerQueryCommands(bus: CommandBus): void {
     bus,
     {
       name: "system.status",
+      risk: "read",
       title: "Status",
       description: "A quick health snapshot: engine mode, test mode, busy counter, the visible tab, whether a project/canvas is open, and the command count.",
       params: z.object({}),

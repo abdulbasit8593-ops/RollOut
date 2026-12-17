@@ -48,6 +48,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.list",
+      risk: "read",
       title: "List recipes",
       description: "Every recipe — built-ins plus saved ones — with its placeholder params. Apply one with recipes.apply.",
       params: z.object({}),
@@ -72,6 +73,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.apply",
+      risk: "change",
       title: "Apply recipe",
       description:
         "Replay a recipe's steps in order, substituting {{param}} placeholders from params ({{$N.field}} reads step N's result). Stops on the first failing step and reports it. Steps needing an open canvas fail NOT_AVAILABLE when only a project is open; an agent caller may only replay agent-visible steps.",
@@ -131,6 +133,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.save",
+      risk: "change",
       title: "Save recipe from log",
       description:
         "Save the last N successful actions (from the action log) as a replayable recipe. Refuses steps whose params carry a masked <secret> or were shortened by the log (strings over 200 chars) — replaying either would corrupt data.",
@@ -179,6 +182,7 @@ export function registerRecipesCommands(bus: CommandBus, persistence: RecipesPer
     bus,
     {
       name: "recipes.delete",
+      risk: "change",
       title: "Delete recipe",
       description: "Delete a saved recipe. Built-ins cannot be deleted.",
       params: z.object({ id: z.string().describe("recipe id from recipes.list") }),

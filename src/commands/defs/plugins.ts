@@ -65,6 +65,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.list",
+      risk: "read",
       title: "List installed plugins",
       description: "Every plugin installed under <appData>/plugins with its consent state, host status and declared contributions; `available` says whether this build can install at all (desktop only).",
       params: z.object({}),
@@ -116,6 +117,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.consent",
+      risk: "change",
       title: "Answer a plugin's consent screen",
       description: "Accept (enable + activate) or decline (keep it listed, inert) a newly installed plugin version. UI only: enabling arbitrary code is a human decision.",
       params: z.object({ id: z.string().describe("the plugin id"), accept: z.boolean().describe("true = Enable, false = Not now") }),
@@ -135,6 +137,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.enable",
+      risk: "change",
       title: "Enable a plugin",
       description: "Switch a consented installed plugin — or a switched-off core plugin — on (persists; it activates now). UI only. An unconsented installed version is refused — the consent screen comes first.",
       params: z.object({ id: z.string().describe("the plugin id") }),
@@ -154,6 +157,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.disable",
+      risk: "change",
       title: "Disable a plugin",
       description: "Switch an installed plugin, or a bundled core plugin (the Settings plugin itself excepted), off (persists; its tabs, commands and themes disappear now and its node types render as placeholders — I20). UI only.",
       params: z.object({ id: z.string().describe("the plugin id") }),
@@ -173,6 +177,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.install",
+      risk: "change",
       title: "Install a plugin",
       description: "Install a plugin from a folder or a .zip the user picked (zip-slip guarded, size-capped). The destination folder is named by the manifest id. UI only; a NEW version — or changed code under the same version — goes through consent before it runs.",
       params: z.object({ path: z.string().describe("the picked folder or .zip"), replace: z.boolean().optional().describe("overwrite an already-installed id (an upgrade re-asks consent when the version changed)") }),
@@ -191,6 +196,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.uninstall",
+      risk: "change",
       title: "Uninstall a plugin",
       description: "Deactivate, forget the plugin and its stored settings, then delete its folder (or tombstone it when removal is not granted). Its secrets go only when forgetSecrets is true. UI only; confirm must be the plugin id.",
       params: z.object({
@@ -221,6 +227,7 @@ export function registerPluginsCommands(bus: CommandBus): void {
     bus,
     {
       name: "plugins.reload",
+      risk: "change",
       title: "Reload an installed plugin (dev)",
       description: "Deactivate, re-read the folder and import a FRESH copy of the bundle — the author's fast loop. The old module instance just goes unreferenced (ES modules cannot be unloaded). UI only.",
       params: z.object({ id: z.string().describe("the plugin id") }),

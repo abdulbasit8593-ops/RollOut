@@ -17,6 +17,7 @@ export function registerEngineCommands(bus: CommandBus): void {
     bus,
     {
       name: "engine.setMode",
+      risk: "change",
       title: "Engine mode",
       description: "Choose where pixels come from: flow (the active generation provider — real jobs) or placeholder (fake local gradients, free). Switching to flow while the provider\u2019s test mode is OFF needs its confirm word.",
       params: z.object({

@@ -27,6 +27,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "node.rename",
+      risk: "change",
       title: "Rename node",
       description: "Set a node's display name (the Inspector header; also its Library twin when it has one). One undo step when it actually changed. An empty name clears the override on generators and notes (their name derives from the prompt / first line again); media and result cards keep needing a name.",
       params: z.object({ nodeId, name: z.string().describe("the new name; empty = clear the override (generators and notes only)") }),
@@ -46,6 +47,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "node.setTags",
+      risk: "change",
       title: "Set tags & categories",
       description: "Set a media card's #tags and / or @categories (each list replaces its predecessor; omit one to keep it). One undo step when something changed; the Library twin of a filed card follows. The Details panel's search box (# tag, @ category).",
       params: z.object({ nodeId, tags: z.array(z.string()).optional().describe("the tags to keep (replaces)"), categories: z.array(z.string()).optional().describe("the categories to keep (replaces)") }),
@@ -65,6 +67,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "trim.set",
+      risk: "change",
       title: "Set trim",
       description: "Set a video's playable window (In/Out in seconds of the original clip); playback and (later) export loop inside it, the stored bytes never change. Out is clamped to the clip's length; a window covering the whole clip clears the trim. One undo step. Video cards and video assets only.",
       params: TrimFieldsSchema.extend({ nodeId }),
@@ -86,6 +89,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "speed.set",
+      risk: "change",
       title: "Set playback speed",
       description: "Set a video's playback speed multiplier (0.1× … 8×; 1 = normal, stored as no override). Preview honours it at once; export will too. One undo step. Video cards and video assets only.",
       params: z.object({ nodeId, speed: SpeedSchema }),
@@ -107,6 +111,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.toggle",
+      risk: "change",
       title: "Toggle Inspector",
       description: "Open or close the Inspector panel (the selected node's preview at full quality, with its Details / Edit subpanel and the Adjust panel).",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
@@ -124,6 +129,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.setTab",
+      risk: "change",
       title: "Inspector tab",
       description: "Show the Inspector's details block (under the preview) on its Details tab (name, tags, provenance, library metadata) — or the Edit tab when a plugin contributes edit sections (the core trim moved to the canvas timeline, the speed to the Adjust panel). Expands the block.",
       params: z.object({ tab: z.enum(["edit", "details"]).describe("edit | details") }),
@@ -142,6 +148,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.toggleSub",
+      risk: "change",
       title: "Inspector subpanel",
       description: "Expand or collapse the Inspector's details block under the preview (Details, and a plugin's Edit sections).",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
@@ -159,6 +166,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.toggleAdjust",
+      risk: "change",
       title: "Adjust panel",
       description: "Open or close the colour Adjust panel (left of the Inspector's preview).",
       params: z.object({ open: z.boolean().optional().describe("force open (true) / closed (false); omit to flip") }),
@@ -176,6 +184,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.reveal",
+      risk: "change",
       title: "Show the Inspector",
       description: "Open the Inspector for the selection: sub=true (a double click on a card) also expands the details block under the preview; sub=false (a single click) leaves the block as it was.",
       params: z.object({ sub: z.boolean().describe("true = expand the details block too, false = leave it as it is") }),
@@ -194,6 +203,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "media.screenshot",
+      risk: "change",
       title: "Take screenshot",
       description: "Save the frame the mounted preview (Inspector or fullscreen) is showing, at the clip's native size, as a NEW image card right of the clip. NOT_READY when the clip is not open in a preview.",
       params: z.object({ nodeId }),
@@ -210,6 +220,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "inspector.setAdjustTab",
+      risk: "change",
       title: "Inspector adjust tab",
       description: "Pick which grading tab the Inspector's Adjust section shows (a registered adjust tab: basic, hsl, … — NOT_FOUND otherwise).",
       params: z.object({ tab: z.string().describe("an adjust tab id from the registry") }),
@@ -228,6 +239,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "media.fullscreen",
+      risk: "change",
       title: "Fullscreen",
       description: "Open a ready media node (an image or video asset, a result card) in the fullscreen viewer — trim and speed apply; Left/Right step through the batch's siblings; Esc, a double-click, the backdrop or the toggle key close it.",
       params: z.object({ nodeId }),
@@ -249,6 +261,7 @@ export function registerInspectorCommands(bus: CommandBus): void {
     bus,
     {
       name: "media.exitFullscreen",
+      risk: "change",
       title: "Exit fullscreen",
       description: "Close the fullscreen viewer if it is open.",
       params: z.object({}),

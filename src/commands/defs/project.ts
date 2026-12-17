@@ -23,6 +23,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     bus,
     {
       name: "project.list",
+      risk: "read",
       title: "List projects",
       description: "Every project on this computer (newest opened first) and which one is open. Works on the project gate — an agent calls it before project.enter.",
       params: z.object({}),
@@ -47,6 +48,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     bus,
     {
       name: "project.enter",
+      risk: "change",
       title: "Open project",
       description: "Open a project: its last canvas loads (or a first one is created) and the Canvas tab shows.",
       params: z.object({ projectId }),
@@ -66,6 +68,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     bus,
     {
       name: "project.create",
+      risk: "change",
       title: "New project",
       description: "Create a project (does not open it — call project.enter next). Only the enabled categories are accepted.",
       params: z.object({ name: z.string().describe("project name; empty becomes Untitled project"), category: z.enum(PROJECT_CATEGORIES).describe("project category") }),
@@ -87,6 +90,7 @@ export function registerProjectCommands(bus: CommandBus): void {
     bus,
     {
       name: "project.delete",
+      risk: "change",
       title: "Delete project",
       description: "Delete a project AND its canvases and documents. Destructive; not undoable.",
       params: z.object({ projectId }),
@@ -105,7 +109,7 @@ export function registerProjectCommands(bus: CommandBus): void {
 
   reg(
     bus,
-    { name: "project.leave", title: "Back to projects", description: "Autosave and return to the project gate.", params: z.object({}), undo: "none", availableWhen: "projectOpen", agentVisible: true },
+    { name: "project.leave", risk: "change", title: "Back to projects", description: "Autosave and return to the project gate.", params: z.object({}), undo: "none", availableWhen: "projectOpen", agentVisible: true },
     () => leaveProject(),
   );
 }
