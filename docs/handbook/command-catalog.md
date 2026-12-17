@@ -227,8 +227,8 @@ Undo for the ACTIVE surface: the panel the user clicked last (the canvas, the st
 
 | Command | Params | Undo | Available | Agent | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `history.undo` | `surface?` | none | projectOpen | yes | Undo the last step of the active surface (or the named one); the result names the provider that answered (canvas, studio …) or null when the surface or view keeps no history. A surface that names a provider that is not registered answers null, never another surface's history. |
-| `history.redo` | `surface?` | none | projectOpen | yes | Redo the last undone step of the active surface (or the named one). |
+| `history.undo` | `surface?` | none | projectOpen | yes | Undo the last step of the active surface (or the named one); the result names the provider that answered (canvas, studio …) or null when the surface or view keeps no history. A surface that names a provider that is not registered answers null, never another surface's history. The plan's history (the Storyboard) answers a person only (source ui / keyboard): an agent's call is `FORBIDDEN` and changes nothing. |
+| `history.redo` | `surface?` | none | projectOpen | yes | Redo the last undone step of the active surface (or the named one). The plan's history answers a person only, as for `history.undo`. |
 
 ## `docs.*`
 

@@ -4,7 +4,8 @@
  * undo-provider registry. The key router passes the surface that owned the
  * key press; an agent's bare `{}` follows the active surface (the one last
  * clicked), else the focused tab. `canvas.undo` / `canvas.redo` stay as the
- * canvas's own doors.
+ * canvas's own doors. The provider hears who asked (`{ source }`): the plan's
+ * history refuses everyone but a person (FORBIDDEN, nothing changes).
  */
 import { z } from "zod";
 import type { CommandBus } from "../../kernel/commands/bus";
@@ -22,16 +23,16 @@ export function registerHistoryCommands(bus: CommandBus): void {
     {
       name: "history.undo",
       title: "Undo",
-      description: "Undo the last step of the active surface — the canvas, the strip under it or the Studio timeline, whichever was clicked last (Ctrl+Z). Pass surface to name one.",
+      description: "Undo the last step of the active surface — the canvas, the strip under it or the Studio timeline, whichever was clicked last (Ctrl+Z). Pass surface to name one. A plan edit (the Storyboard's history) is undone only by a person: from an agent it is FORBIDDEN and nothing changes (change a plan with plan.patch).",
       params: Params,
       result: Result,
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    (p) => {
+    (p, cctx) => {
       const h = focusedHistory(p.surface);
-      return { applied: h ? h.undo() : false, provider: h?.id ?? null };
+      return { applied: h ? h.undo({ source: cctx.source }) : false, provider: h?.id ?? null };
     },
   );
   reg(
@@ -39,16 +40,16 @@ export function registerHistoryCommands(bus: CommandBus): void {
     {
       name: "history.redo",
       title: "Redo",
-      description: "Redo the last undone step of the active surface (Ctrl+Shift+Z / Ctrl+Y). Pass surface to name one.",
+      description: "Redo the last undone step of the active surface (Ctrl+Shift+Z / Ctrl+Y). Pass surface to name one. A plan edit (the Storyboard's history) is redone only by a person: from an agent it is FORBIDDEN and nothing changes.",
       params: Params,
       result: Result,
       undo: "none",
       availableWhen: "projectOpen",
       agentVisible: true,
     },
-    (p) => {
+    (p, cctx) => {
       const h = focusedHistory(p.surface);
-      return { applied: h ? h.redo() : false, provider: h?.id ?? null };
+      return { applied: h ? h.redo({ source: cctx.source }) : false, provider: h?.id ?? null };
     },
   );
 }

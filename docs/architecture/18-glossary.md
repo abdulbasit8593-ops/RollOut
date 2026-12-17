@@ -425,7 +425,7 @@ Every term the guide uses, one line each, in alphabetical order. The numbers in 
 
 - **ratchet** — A gate that may only tighten: the theme gate's literal baseline, the smoke's `EXPECTED_FAIL` table. ([02](02-build-run-and-ship.md))
 - **React Flow** — The `@xyflow/react` library that draws nodes and edges and reports pointer gestures; it never owns the node list. ([06](06-the-canvas.md))
-- **read (risk)** — A command labelled `risk: "read"`: it only looks, and leaves no audit line (no action-log entry, so no durable history and no Terminal "cmd" line); a failed read still warns. ([04](04-the-kernel.md))
+- **read (risk)** — A command labelled `risk: "read"`: it only looks, and leaves no audit line (no action-log entry, so no durable history and no Terminal "cmd" line); a failed read still warns; registration refuses one that declares an undo or is structural. ([04](04-the-kernel.md))
 - **read model** — What `studio.getTimeline` answers: ids, times and names, never handles. ([11](11-the-studio.md))
 - **readiness facts** — A handle, no `needsProbe`, not `unreadable`: what `isMediaReady` checks; never a status word. ([09](09-the-media-pipeline.md))
 - **recipe** — A saved sequence of commands with `{{param}}` and `{{$N.path}}` placeholders, replayed by `recipes.apply` ([04](04-the-kernel.md), [17](17-agents-and-automation.md))

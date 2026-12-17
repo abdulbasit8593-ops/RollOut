@@ -198,6 +198,15 @@ export const EvidenceSchema = z.object({
   value: z.string().optional(),
   path: z.string().optional().describe("a picture on disk: a crop, a side-by-side, a frame sheet"),
 });
+export const CheckExpectSchema = z.object({
+  seconds: z.number().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  aspect: z.string().optional(),
+  startFramePath: z.string().optional().describe("the APPROVED start frame on disk"),
+  words: z.string().optional().describe("the words the take must say"),
+  silent: z.boolean().optional().describe("nobody may speak"),
+});
 export const VerdictSchema = z.object({
   id: z.string(),
   planId: z.string(),
@@ -213,17 +222,9 @@ export const VerdictSchema = z.object({
   runId: z.string().optional(),
   exampleId: z.string().optional().describe("set when the verdict is on a known example, not a real take"),
   subjectPath: z.string().optional().describe("the file the check looked at (the subject's path); a verdict on a file that is not the take's own copy never stands for the take"),
+  subjectExpect: CheckExpectSchema.optional().describe("what the check judged against (the subject's expect); a verdict whose expectations are not what the plan expects of the take today never stands for the take"),
 });
 export type Verdict = z.infer<typeof VerdictSchema>;
-export const CheckExpectSchema = z.object({
-  seconds: z.number().optional(),
-  width: z.number().optional(),
-  height: z.number().optional(),
-  aspect: z.string().optional(),
-  startFramePath: z.string().optional().describe("the APPROVED start frame on disk"),
-  words: z.string().optional().describe("the words the take must say"),
-  silent: z.boolean().optional().describe("nobody may speak"),
-});
 export const CheckSubjectSchema = z.object({
   planId: z.string(),
   takeId: z.string(),

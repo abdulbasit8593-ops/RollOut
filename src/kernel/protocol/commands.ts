@@ -33,7 +33,8 @@ export const COMMAND_NAME_RE = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/;
  *   spend    may cost money at a provider (credits): the bus runs it only inside an amount a person approved
  *   outward  sends something out of the app (a file, a message) that costs nothing
  * The bus acts on `spend` (the spend gate) and `read` (no audit line); `change` and `outward` are labels. A command
- * labelled `read` must change nothing: its calls are not in the audit trail.
+ * labelled `read` must change nothing: its calls are not in the audit trail — registration refuses (BAD_COMMAND) a
+ * read that declares an undo other than "none" or is `structural`.
  */
 export const COMMAND_RISKS = ["read", "change", "spend", "outward"] as const;
 export type CommandRisk = (typeof COMMAND_RISKS)[number];
