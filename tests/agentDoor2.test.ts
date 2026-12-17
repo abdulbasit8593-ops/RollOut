@@ -13,6 +13,8 @@ import type { AgentCall } from "../src/kernel/protocol/agentRoles";
 import { KernelError } from "../src/kernel/protocol/errors";
 import { buildAgentTools, NAME_THE_PROJECT, type AgentToolDeps } from "../src/agent/tools";
 import { SOFT_CODES } from "../src/plugins/terminal/store";
+import { registerRecipesCommands } from "../src/commands/defs/recipes";
+import type { Recipe } from "../src/kernel/services/recipesStore";
 
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -55,6 +57,9 @@ function door(): Door {
   bus.registerCommand({ ...base, name: "project.enter", description: "opens a project for the door test", risk: "change", availableWhen: "always" }, () => void note("project.enter", undefined));
   bus.registerCommand({ ...base, name: "run.cancel", description: "cancels a run for the door test", risk: "change" }, () => undefined);
   bus.registerCommand({ ...base, name: "history.undo", description: "undoes for the door test", risk: "change" }, () => undefined);
+  // a saved recipe holding a step a planner may not run (a person's generate, captured from the action log)
+  const recipes: Recipe[] = [{ id: "rec-gen", name: "look, then generate", params: [], steps: [{ name: "plan.get", params: {} }, { name: "plan.generate", params: {} }], createdAt: 1 }];
+  registerRecipesCommands(bus, { getAll: async () => recipes, put: async () => {}, delete: async () => {} });
 
   const board = createNoticeBoard({ projectId: () => open?.id ?? null });
   const deps: AgentToolDeps = {
@@ -234,6 +239,12 @@ describe("the agent door v2", () => {
     expect(again.code).toBe("FORBIDDEN");
     expect(again.message).toBe("This connection is the checker; open a new connection for another role.");
     expect(valueOf(await d.call("chk", "get_state"))).toMatchObject({ agent: { role: "checker" } });
+
+    // a recipe obeys the caller's role: a planner replaying a generate stops at that step, the step before it ran
+    valueOf(await d.call("pln", "briefing", { role: "planner" }));
+    const replay = valueOf(await d.call("pln", "dispatch", { name: "recipes.apply", params: { id: "rec-gen" }, project: "p1" })) as { value: { completed: number; failed: { index: number; name: string; error: Record<string, unknown> } } };
+    expect(replay.value).toMatchObject({ completed: 1, failed: { index: 2, name: "plan.generate", error: { code: "FORBIDDEN", message: "This connection is the planner; a planner may not run plan.generate (spend)." } } });
+    expect(d.bus.spend.totals("p1")).toMatchObject({ used: 0, held: 0 });
 
     // another connection is its own session: no role = unrestricted, and it gets the default briefing
     expect(valueOf(await d.call("other", "briefing", {}))).toEqual({ who: "default" });
