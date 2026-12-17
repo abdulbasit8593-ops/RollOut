@@ -32,7 +32,9 @@
  *              provider; an item the provider refused is a `failed` take, and
  *              a request that failed as a whole leaves a `failed` take for
  *              every take it asked for (its error in `settings.error`)
- *   checks     the new takes go to `plan.runChecks` when the run ends
+ *   checks     the new takes go to the checks when the run ends (the body of
+ *              `plan.runChecks`, `sendTakesToChecks`, with the run's OWN plan —
+ *              a project switch while the run goes loses no check)
  *
  * The handler answers at once with the run id; the takes arrive as the run
  * goes (`plan.changed`). `registerGenerateCommands` also registers the
@@ -59,7 +61,7 @@ import { clearLive, liveSlotsOf, markLive } from "./liveSlots";
 import { openProjectOf, planOf } from "./planOf";
 import type { PlanRepo } from "./repo";
 import { canMake, latestStateMark, partStateOf } from "./stages";
-import { registerRunChecksCommand } from "./checksBridge";
+import { registerRunChecksCommand, sendTakesToChecks } from "./checksBridge";
 import { registerCutCommand } from "./cut";
 
 /** what a part is made as: a picture for a sheet or a frame, a clip for a video or an avatar line */
@@ -384,11 +386,14 @@ export function registerGenerateCommands(ctx: PluginContext, repo: PlanRepo): vo
     );
     if (run.finished) return; // cancelled: what arrived before the cancel is kept, nothing more is checked
     if (made.length > 0) {
-      const checked = await ctx.commands.dispatch("plan.runChecks", { planId: p.plan.id, takeIds: made }).catch((e: unknown) => ({ ok: false as const, error: { code: "INTERNAL", message: errorParts(e).message } }));
-      if (!checked.ok) ctx.log.warn(`the new takes of plan ${p.plan.id} could not be sent to the checks: ${checked.error.message}`);
-      else {
-        const v = checked.value as { queued: number; note?: string };
+      // the run's OWN plan (read again: its slots and marks as they are now), never "the open project's": the person may
+      // have switched projects while the run went (plan.runChecks would answer NOT_FOUND from there)
+      try {
+        const plan = (await repo.getPlan(p.plan.id)) ?? p.plan;
+        const v = await sendTakesToChecks(ctx, repo, plan, made, (name, params) => ctx.commands.dispatch(name, params));
         ctx.log.debug(`plan ${p.plan.id}: ${made.length} new ${p.part} take${made.length === 1 ? "" : "s"}, ${v.queued} check verdict${v.queued === 1 ? "" : "s"} queued${v.note ? ` — ${v.note}` : ""}`);
+      } catch (e) {
+        ctx.log.warn(`the new takes of plan ${p.plan.id} could not be sent to the checks: ${errorParts(e).message}`);
       }
     }
     if (made.length === 0 && failures.length > 0) {

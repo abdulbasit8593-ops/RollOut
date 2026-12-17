@@ -12,10 +12,13 @@
  * with the checks the playbook names for that part (a part that names none is
  * not sent): one `check.run` per list of checks, and the verdicts arrive later
  * as `check.verdict` events. With the verify plugin off it answers queued 0
- * and says so.
+ * and says so. `sendTakesToChecks` is the body: the command reaches the plan
+ * in the OPEN project first; a plan.generate run hands over its OWN plan when
+ * it ends, so the takes it made are checked whatever project is open by then.
  */
 import { z } from "zod";
 import type { PluginContext } from "../../kernel/plugins/context";
+import type { CommandResult } from "../../kernel/protocol/commands";
 import { KernelError } from "../../kernel/protocol/errors";
 import { partSpecOf, slotKindOf, type CheckSubject, type Mark, type Plan, type Take } from "../../kernel/protocol/harness";
 import { openProjectOf, planOf } from "./planOf";
@@ -60,6 +63,64 @@ export function subjectsFor(plan: Plan, takes: readonly Take[], marks: readonly 
   return out;
 }
 
+export interface ChecksSent {
+  queued: number;
+  runIds: string[];
+  subjects: number;
+  note?: string;
+}
+
+/**
+ * Sends a plan's arrived takes (all, or `takeIds`) to the verify plugin's check.run, each part's with the checks the
+ * playbook names for it. `plan` is a plan already reached — plan.runChecks finds it in the open project; a
+ * plan.generate run passes its own — so nothing here asks which project is open. NOT_FOUND for a take id the plan
+ * does not have; a refused check.run is thrown as its error.
+ */
+export async function sendTakesToChecks(
+  ctx: Pick<PluginContext, "commands">,
+  repo: PlanRepo,
+  plan: Plan,
+  takeIds: readonly string[] | undefined,
+  dispatch: (name: string, params: unknown) => Promise<CommandResult>,
+): Promise<ChecksSent> {
+  const planId = plan.id;
+  const takes = await repo.takesOf(planId);
+  const wanted = takeIds ? new Set(takeIds) : null;
+  if (wanted) {
+    const unknown = [...wanted].filter((id) => !takes.some((t) => t.id === id));
+    if (unknown.length) throw new KernelError("NOT_FOUND", `No take ${unknown.slice(0, 5).join(", ")} in plan "${planId}".`, "plan.get { include: [\"takes\"] } lists the plan's takes.");
+  }
+  const chosen = takes.filter((t) => (wanted ? wanted.has(t.id) : true) && t.status === "arrived");
+  const noDisk = chosen.filter((t) => !t.diskPath).length;
+  const notes: string[] = [];
+  if (noDisk > 0) notes.push(`${noDisk} take${noDisk === 1 ? " has" : "s have"} no copy on disk (only the desktop app writes one) and ${noDisk === 1 ? "was" : "were"} not checked.`);
+  const subjects = subjectsFor(plan, takes, await repo.marksOf(planId)).filter((s) => !wanted || wanted.has(s.takeId));
+  // each part's takes go with the checks the playbook names for it; a part that names none is not sent
+  const groups = new Map<string, { checks: string[]; subjects: CheckSubject[] }>();
+  for (const s of subjects) {
+    const slot = plan.slots.find((x) => x.id === s.slotId)!;
+    const checks = partSpecOf(plan.playbook.frozen, slot.kind, s.part)?.checks ?? [];
+    if (checks.length === 0) continue;
+    const key = [...checks].sort().join(",");
+    const g = groups.get(key) ?? { checks, subjects: [] };
+    g.subjects.push(s);
+    groups.set(key, g);
+  }
+  const sent = [...groups.values()].reduce((n, g) => n + g.subjects.length, 0);
+  if (sent === 0) return { queued: 0, runIds: [], subjects: 0, ...(notes.length ? { note: notes.join(" ") } : {}) };
+  if (!ctx.commands.has("check.run")) return { queued: 0, runIds: [], subjects: 0, note: ["The verify plugin is off: no check ran.", ...notes].join(" ") };
+  let queued = 0;
+  const runIds: string[] = [];
+  for (const g of groups.values()) {
+    const r = await dispatch("check.run", { subjects: g.subjects, checks: g.checks });
+    if (!r.ok) throw new KernelError(r.error.code, r.error.message, r.error.detail);
+    const v = r.value as { runId: string; queued: number };
+    queued += v.queued;
+    runIds.push(v.runId);
+  }
+  return { queued, runIds, subjects: sent, ...(notes.length ? { note: notes.join(" ") } : {}) };
+}
+
 export function registerRunChecksCommand(ctx: PluginContext, repo: PlanRepo): void {
   ctx.commands.register(
     {
@@ -82,41 +143,7 @@ export function registerRunChecksCommand(ctx: PluginContext, repo: PlanRepo): vo
     },
     async ({ planId, takeIds }, cctx) => {
       const plan = await planOf(repo, planId, openProjectOf(ctx, cctx)); // the open project's plan only
-      const takes = await repo.takesOf(planId);
-      const wanted = takeIds ? new Set(takeIds) : null;
-      if (wanted) {
-        const unknown = [...wanted].filter((id) => !takes.some((t) => t.id === id));
-        if (unknown.length) throw new KernelError("NOT_FOUND", `No take ${unknown.slice(0, 5).join(", ")} in plan "${planId}".`, "plan.get { include: [\"takes\"] } lists the plan's takes.");
-      }
-      const chosen = takes.filter((t) => (wanted ? wanted.has(t.id) : true) && t.status === "arrived");
-      const noDisk = chosen.filter((t) => !t.diskPath).length;
-      const notes: string[] = [];
-      if (noDisk > 0) notes.push(`${noDisk} take${noDisk === 1 ? " has" : "s have"} no copy on disk (only the desktop app writes one) and ${noDisk === 1 ? "was" : "were"} not checked.`);
-      const subjects = subjectsFor(plan, takes, await repo.marksOf(planId)).filter((s) => !wanted || wanted.has(s.takeId));
-      // each part's takes go with the checks the playbook names for it; a part that names none is not sent
-      const groups = new Map<string, { checks: string[]; subjects: CheckSubject[] }>();
-      for (const s of subjects) {
-        const slot = plan.slots.find((x) => x.id === s.slotId)!;
-        const checks = partSpecOf(plan.playbook.frozen, slot.kind, s.part)?.checks ?? [];
-        if (checks.length === 0) continue;
-        const key = [...checks].sort().join(",");
-        const g = groups.get(key) ?? { checks, subjects: [] };
-        g.subjects.push(s);
-        groups.set(key, g);
-      }
-      const sent = [...groups.values()].reduce((n, g) => n + g.subjects.length, 0);
-      if (sent === 0) return { queued: 0, runIds: [], subjects: 0, ...(notes.length ? { note: notes.join(" ") } : {}) };
-      if (!ctx.commands.has("check.run")) return { queued: 0, runIds: [], subjects: 0, note: ["The verify plugin is off: no check ran.", ...notes].join(" ") };
-      let queued = 0;
-      const runIds: string[] = [];
-      for (const g of groups.values()) {
-        const r = await cctx.dispatch("check.run", { subjects: g.subjects, checks: g.checks });
-        if (!r.ok) throw new KernelError(r.error.code, r.error.message, r.error.detail);
-        const v = r.value as { runId: string; queued: number };
-        queued += v.queued;
-        runIds.push(v.runId);
-      }
-      return { queued, runIds, subjects: sent, ...(notes.length ? { note: notes.join(" ") } : {}) };
+      return sendTakesToChecks(ctx, repo, plan, takeIds, cctx.dispatch);
     },
   );
 }
