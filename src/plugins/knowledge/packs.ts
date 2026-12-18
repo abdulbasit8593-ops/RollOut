@@ -125,7 +125,7 @@ export function skillMarkdown(rules: readonly KnowledgeRecord[], scope: Scope, s
   const day = localDay(at);
   const where = scopeWords(scope);
   const description = noTags(
-    `The rules B-Roll Canvas holds for ${where}${stage ? ` at the ${stage} stage` : ""}: ${rules.length} active rule${rules.length === 1 ? "" : "s"}, written ${day}. Use it when planning, making or checking an ad for ${where}.`,
+    `The rules RollOut holds for ${where}${stage ? ` at the ${stage} stage` : ""}: ${rules.length} active rule${rules.length === 1 ? "" : "s"}, written ${day}. Use it when planning, making or checking an ad for ${where}.`,
   );
   const out: string[] = ["---", `name: ${skillName(scope, stage)}`, `description: ${JSON.stringify(description)}`, "---", "", `# Rules for ${where}${stage ? ` (${stage} stage)` : ""}`, ""];
   out.push(`Written from the app's knowledge store on ${day}: the ${rules.length} active rule${rules.length === 1 ? "" : "s"} for ${where}, grouped by what enforces them. A person accepted every one of them. Edit the rules in the app (the Knowledge tab) and write this file again — never edit it by hand.`, "");

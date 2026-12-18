@@ -133,7 +133,7 @@ describe("a canvas as one JSON file", () => {
   });
   it("refuses what is not a canvas, and a file from a newer app", () => {
     expect(() => parseCanvasJson("nope")).toThrow(/not JSON/);
-    expect(() => parseCanvasJson(JSON.stringify({ hello: 1 }))).toThrow(/not a B-Roll Canvas file/);
+    expect(() => parseCanvasJson(JSON.stringify({ hello: 1 }))).toThrow(/not a RollOut file/);
     expect(() => parseCanvasJson(JSON.stringify({ ...doc, schemaVersion: SCHEMA_VERSION + 5 }))).toThrow(/newer version/);
   });
   it("the file name is safe and recognisable", () => {

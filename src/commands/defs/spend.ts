@@ -305,7 +305,7 @@ export function registerSpendCommands(bus: CommandBus): void {
       const cannot = (why: string) => ({ providerId, status: "cannotCompare" as const, why, account, pending, note: `Cannot compare: ${why}` });
       if (!provider.balance) return cannot("this provider cannot tell its balance.");
       if (!soleAccountOn(providerId)) {
-        return cannot("the account is not marked as this app's alone (Settings → B-Roll Canvas → Provider accounts only this app spends from); another app or a person may spend from it, so a difference would mean nothing.");
+        return cannot("the account is not marked as this app's alone (Settings → RollOut → Provider accounts only this app spends from); another app or a person may spend from it, so a difference would mean nothing.");
       }
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), BALANCE_TIMEOUT_MS);

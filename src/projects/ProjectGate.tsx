@@ -42,7 +42,7 @@ export function ProjectGate() {
     <div className="gate">
       <div className="gate-box">
         <div className="gate-brand with-glyph">
-          <FilmSlateIcon size={22} weight="fill" /> B-Roll Canvas
+          <FilmSlateIcon size={22} weight="fill" /> RollOut
         </div>
         <div className="gate-sub">Everything you make lives inside a project.</div>
         <div className="gate-cols">

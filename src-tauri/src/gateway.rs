@@ -304,7 +304,7 @@ async fn health(headers: HeaderMap) -> Response {
         200,
         json!({
             "ok": true,
-            "app": "b-roll-canvas",
+            "app": "rollout",
             "version": env!("CARGO_PKG_VERSION"),
             "mcp": "/mcp",
         }),
@@ -449,7 +449,7 @@ fn initialize_result(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "b-roll-canvas", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "rollout", "version": env!("CARGO_PKG_VERSION") },
     })
 }
 
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(known["protocolVersion"], "2025-03-26");
         let unknown = initialize_result(&json!({ "protocolVersion": "2099-01-01" }));
         assert_eq!(unknown["protocolVersion"], PROTOCOL_VERSION);
-        assert_eq!(known["serverInfo"]["name"], "b-roll-canvas");
+        assert_eq!(known["serverInfo"]["name"], "rollout");
     }
 
     #[test]

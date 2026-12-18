@@ -87,5 +87,5 @@ fn main() {
             supervisor::get_worker_info
         ])
         .run(tauri::generate_context!())
-        .expect("error while running B-Roll Canvas");
+        .expect("error while running RollOut");
 }

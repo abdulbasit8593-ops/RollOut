@@ -32,7 +32,7 @@ export function BootSplash() {
         <div className="boot-mark">
           <span className="boot-clap" />
         </div>
-        <div className="boot-title">B-Roll Canvas</div>
+        <div className="boot-title">RollOut</div>
         <div className="boot-bar">
           <span className={stage ? "boot-bar-fill det" : "boot-bar-fill"} style={stage ? { width: `${Math.max(6, pct)}%` } : undefined} />
         </div>

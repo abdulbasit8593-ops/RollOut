@@ -21,7 +21,7 @@ settingsService.configure({
 });
 
 // the app's own settings ("kernel" is the pseudo-plugin)
-settingsService.registerSettings("kernel", "B-Roll Canvas", [
+settingsService.registerSettings("kernel", "RollOut", [
   { key: "theme", type: "string", label: "Theme", description: "The active theme id (Settings → Theme; theme.list shows them). Unset = the default Graphite theme.", default: "default" },
   {
     key: "workerHash",

@@ -127,7 +127,7 @@ export class Harness {
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
     this.started.push({ name: `vite ${kind}`, pid: child.pid });
-    const ok = await waitHttp(`${this.origin}/`, (b) => b.includes("B-Roll Canvas"), 90000);
+    const ok = await waitHttp(`${this.origin}/`, (b) => b.includes("RollOut"), 90000);
     if (!ok) throw new Error(`vite ${kind} did not come up on ${this.o.port}:\n${out}`);
     this.log(`vite ${kind} up on ${this.o.port} (pid ${child.pid})`);
     this.server = child;

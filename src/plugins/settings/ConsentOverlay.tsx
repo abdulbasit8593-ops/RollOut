@@ -129,7 +129,7 @@ export function ConsentOverlay() {
         {nothing && <div className="lib-note">Its manifest declares no contributions — check its docs before enabling.</div>}
         <div className="set-danger-confirm">
           <div className="set-warn">An installed plugin is arbitrary code.</div>
-          Once enabled it runs inside B-Roll Canvas with the same power as the app itself: it can read and write any file on this computer, reach the network, and use every command. Enable only plugins from authors you trust. You can disable or uninstall it any time in Settings → Plugins.
+          Once enabled it runs inside RollOut with the same power as the app itself: it can read and write any file on this computer, reach the network, and use every command. Enable only plugins from authors you trust. You can disable or uninstall it any time in Settings → Plugins.
         </div>
         <div className="set-row consent-actions">
           <button className="panel-btn" autoFocus onClick={() => answer(false)}>

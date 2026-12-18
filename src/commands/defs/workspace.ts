@@ -156,7 +156,7 @@ export function registerWorkspaceCommands(bus: CommandBus): void {
       if (isTauri) {
         const { save } = await import("@tauri-apps/plugin-dialog");
         const { writeTextFile } = await import("@tauri-apps/plugin-fs");
-        const path = await save({ defaultPath: fileName, filters: [{ name: "B-Roll Canvas JSON", extensions: ["json"] }] });
+        const path = await save({ defaultPath: fileName, filters: [{ name: "RollOut JSON", extensions: ["json"] }] });
         if (!path) return { path: null, bytes: 0 };
         await writeTextFile(path, text);
         useApp.getState().toast(`Exported ${fileName}`);

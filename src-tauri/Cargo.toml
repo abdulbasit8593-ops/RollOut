@@ -6,7 +6,7 @@ members = ["workers/media-worker"]
 [package]
 name = "broll-canvas"
 version = "0.1.0"
-description = "B-Roll Canvas — infinite-canvas b-roll generation & management"
+description = "RollOut — infinite-canvas b-roll generation & management"
 edition = "2021"
 
 [build-dependencies]

@@ -11,7 +11,7 @@ import { isTauri } from "../../platform/platform";
 import type { AgentInfo } from "../../platform/agentBridge";
 
 const snippetFor = (info: AgentInfo): string =>
-  `claude mcp add --transport http broll-canvas http://127.0.0.1:${info.port}/mcp --header "Authorization: Bearer ${info.token}"`;
+  `claude mcp add --transport http rollout http://127.0.0.1:${info.port}/mcp --header "Authorization: Bearer ${info.token}"`;
 
 export function AgentSection() {
   const [info, setInfo] = useState<AgentInfo | null>(null);

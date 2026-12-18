@@ -23,7 +23,7 @@ export interface CanvasJsonFile {
 }
 
 export function packCanvasJson(doc: CanvasDoc, now = Date.now()): string {
-  const file: CanvasJsonFile = { format: CANVAS_JSON_FORMAT, version: 1, exportedAt: now, app: "B-Roll Canvas", canvas: doc };
+  const file: CanvasJsonFile = { format: CANVAS_JSON_FORMAT, version: 1, exportedAt: now, app: "RollOut", canvas: doc };
   return JSON.stringify(file, null, 2);
 }
 
@@ -52,7 +52,7 @@ export function parseCanvasJson(text: string): ParsedCanvasJson {
   const f = raw as Partial<CanvasJsonFile> | null;
   const doc = (f && typeof f === "object" && f.format === CANVAS_JSON_FORMAT ? f.canvas : (raw as CanvasDoc | null)) as Partial<CanvasDoc> | null;
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.nodes) || !Array.isArray(doc.edges) || typeof doc.id !== "string") {
-    throw new Error("That JSON is not a B-Roll Canvas file (no nodes, edges and id).");
+    throw new Error("That JSON is not a RollOut file (no nodes, edges and id).");
   }
   if (typeof doc.schemaVersion === "number" && doc.schemaVersion > SCHEMA_VERSION) {
     throw new Error(`That canvas was saved by a newer version of the app (schema ${doc.schemaVersion}; this app reads up to ${SCHEMA_VERSION}).`);
