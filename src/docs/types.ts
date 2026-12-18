@@ -40,6 +40,12 @@ export interface BrollMark {
   endFrame?: FrameRef;
   /** the finished b-roll picked from the Library panel */
   clip?: ClipRef;
+  /** optional metadata carried from an imported FlowPilot kit span */
+  spanId?: string;
+  kind?: string;
+  status?: string;
+  title?: string;
+  thinking?: string;
 }
 
 export interface DocLine {
@@ -58,6 +64,8 @@ export interface DocLine {
 export interface DocGroup {
   id: string;
   kind: "hook" | "paragraph";
+  /** optional display label (e.g. an imported kit's section name) */
+  label?: string;
   lines: DocLine[];
 }
 
@@ -68,6 +76,188 @@ export interface MasterPrompt {
   text: string;
   /** whose line it is: prepends "He says:" or "She says:" */
   voice: "he" | "she";
+}
+
+export interface KitSpanPic {
+  id?: string;
+  label?: string;
+  note?: string;
+  kind?: string;
+  relPath?: string;
+  absPath?: string | null;
+  thumbPath?: string | null;
+  cleanAbsPath?: string | null;
+  mediaId?: string;
+  exists?: boolean;
+}
+
+export interface KitDocSpan {
+  id: string;
+  quote: string;
+  start?: number;
+  end?: number;
+  kind: string;
+  status: string;
+  title: string;
+  thinking: string;
+  placed: boolean;
+  section?: string;
+  line?: string;
+  scene?: string | number;
+  refs: KitSpanPic[];
+  frames: KitSpanPic[];
+}
+
+export interface KitDocRequest {
+  id?: string;
+  quote?: string;
+  note?: string;
+  status?: string;
+  answer?: string;
+  at?: string;
+}
+
+export interface KitDocumentData {
+  schema: "rollout-kit/1";
+  slug: string;
+  title: string;
+  brand?: string | null;
+  category: string;
+  categoryLabel: string;
+  aspect: string;
+  isPractice: boolean;
+  kitDir: string;
+  exportedAt?: string;
+  flowProjects: string[];
+  scriptFile?: string | null;
+  scriptPath?: string | null;
+  script: string;
+  updated?: string | null;
+  statusNote?: string;
+  sourceNote?: string;
+  instructions: string;
+  spans: KitDocSpan[];
+  requests: KitDocRequest[];
+  problems: string[];
+  analysis: {
+    exists: boolean;
+    title: string;
+    takeaway: string;
+    markdown: string;
+    tiles: { label?: string; value?: string; note?: string }[];
+    status?: string | null;
+  };
+  finalEdit: {
+    timing: string;
+    status: string;
+    notCompletedHere: boolean;
+    statusNote: string;
+    externalCut?: string | null;
+    externalCutExists?: boolean;
+    duration: number;
+    speed: number;
+    cutFile?: string | null;
+    cutAbsPath?: string | null;
+    cutExists: boolean;
+    counts: Record<string, number>;
+    shots: {
+      id: string;
+      section: string;
+      words: string;
+      idea: string;
+      t0: number;
+      t1: number;
+      seconds: number;
+      state: string;
+      track: string;
+      change?: boolean;
+      blank?: boolean;
+      reuse?: string;
+      videoAbsPath?: string;
+      frameAbsPath?: string;
+      thumbPath?: string;
+    }[];
+    notes: { id?: string; clip?: string; text?: string; status?: string; t?: number | null }[];
+  };
+  timeline: {
+    title: string;
+    sub: string;
+    hasRevisions: boolean;
+    notCompletedHere: boolean;
+    statusNote: string;
+    counts: Record<string, number>;
+    versions: {
+      id: string;
+      label: string;
+      role?: string | null;
+      date?: string | null;
+      duration?: number | null;
+      video?: string | null;
+      absPath?: string | null;
+      exists: boolean;
+    }[];
+    revisions: {
+      id: string;
+      n?: string | number | null;
+      round?: string | null;
+      scope?: string | null;
+      t?: number | null;
+      label?: string | null;
+      text: string;
+      did?: string | null;
+      status: string;
+      by?: string;
+      notes: { text: string; by: string }[];
+    }[];
+  };
+  scenes: {
+    hasVideos: boolean;
+    error?: string | null;
+    videos: {
+      id: string;
+      title: string;
+      role: string;
+      label: string;
+      status: string;
+      packageDir?: string | null;
+      packageExists: boolean;
+      sourceVideo?: string | null;
+      sourceExists: boolean;
+      duration?: number | null;
+      sceneCount: number;
+      scenes: {
+        n?: number;
+        start?: number;
+        end?: number;
+        duration?: number;
+        kind?: string;
+        text: string;
+        description: string;
+        posterAbsPath?: string;
+      }[];
+    }[];
+    brollRefs: {
+      id: string;
+      family?: string | null;
+      shows?: string | null;
+      words?: string | null;
+      absPath?: string | null;
+      exists: boolean;
+    }[];
+  };
+  externalSources: { kind: string; label: string; path: string; exists: boolean; note: string }[];
+  stats: {
+    totalMedia: number;
+    resolvedMedia: number;
+    missingMedia: number;
+    sectionCount: number;
+    itemCount: number;
+    spanCount: number;
+    revisionCount: number;
+    sceneVideoCount: number;
+    totalScenes: number;
+    missingExternal: number;
+  };
 }
 
 export interface DocEntry {
@@ -86,6 +276,8 @@ export interface DocEntry {
   /** the two-way word-count slider: >min → orange, >max → red */
   wordMin: number;
   wordMax: number;
+  /** rich document/brief data imported from a FlowPilot kit (shown in the Kit brief sub-tab) */
+  kit?: KitDocumentData;
   createdAt: number;
   updatedAt: number;
 }

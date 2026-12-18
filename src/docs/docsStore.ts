@@ -33,6 +33,7 @@ import {
   type DocLine,
   type ExtrasSettings,
   type FrameRef,
+  type KitDocumentData,
   MODEL_DURATIONS,
   type DocModel,
 } from "./types";
@@ -97,7 +98,7 @@ interface DocsState {
   caretTo: { lineId: string; offset: number } | null;
   /** the on-the-fly source editor overlay */
   /** which middle-area tab is showing */
-  midTab: "text" | "structure";
+  midTab: "text" | "structure" | "kit";
   /** the zoomable media previewer */
   preview: { kind: "image" | "video"; src: string; name: string } | null;
   /** what the middle section shows: the document or a master prompt editor */
@@ -116,6 +117,16 @@ interface DocsState {
   /** FP2-2: import plain text (one paragraph per line; HOOK / BODY headers structure it) — replaces the project's document content like an upload */
   importText: (name: string, text: string) => void;
   importParas: (name: string, paras: DocxPara[]) => void;
+  /** Upsert a structured kit document for a specific project (preserves id/createdAt on re-import). */
+  importKitDoc: (input: {
+    projectId: string;
+    name: string;
+    source: string[];
+    groups: DocGroup[];
+    masterPrompts?: DocEntry["masterPrompts"];
+    kit: KitDocumentData;
+  }) => Promise<string>;
+  updateKitInstructions: (docId: string, text: string) => void;
   createBlankDocument: () => void;
   deleteDocument: (id: string) => void;
   select: (id: string | null) => void;
@@ -156,7 +167,7 @@ interface DocsState {
   splitGroup: (docId: string, groupId: string, atLineId: string) => string | null;
   consumeCaret: () => { lineId: string; offset: number } | null;
   assignClip: (target: { lineId: string; markId: string }, clip: ClipRef | null) => void;
-  setMidTab: (tab: "text" | "structure") => void;
+  setMidTab: (tab: "text" | "structure" | "kit") => void;
   reparseSource: (docId: string, text: string) => void;
   applyBlocks: (docId: string, blocks: string[], assigns: import("./docsCore").BlockAssign[]) => void;
   openPreview: (p: { kind: "image" | "video"; src: string; name: string }) => void;
@@ -308,14 +319,14 @@ export const useDocs = create<DocsState>((set, get) => {
         updatedAt: Date.now(),
       };
       set((s) => ({
-        docs: { ...s.docs, [id]: doc },
-        selectedId: id,
+        docs: { ...s.docs, [doc.id]: doc },
+        selectedId: doc.id,
         targetGroupId: null,
         focusedGroupId: doc.groups[0]?.id ?? null,
         docView: { kind: "document" },
         midTab: "text",
       }));
-      persist(id);
+      persist(doc.id);
       const hooks = groups.filter((g) => g.kind === "hook").length;
       const pars = groups.length - hooks;
       useApp.getState().toast(
@@ -792,6 +803,46 @@ export const useDocs = create<DocsState>((set, get) => {
         ...d,
         masterPrompts: d.masterPrompts.map((m) => (m.id === mpId ? { ...m, ...patch } : m)),
       })),
+
+    importKitDoc: async (input) => {
+      await get().init();
+      const existing = Object.values(get().docs).find((d) => d.projectId === input.projectId);
+      const now = Date.now();
+      const id = existing?.id ?? newId("doc");
+      const doc: DocEntry = {
+        id,
+        name: input.name.trim() || "Imported kit",
+        projectId: input.projectId,
+        masterPrompts: input.masterPrompts && input.masterPrompts.length > 0 ? input.masterPrompts : (existing?.masterPrompts ?? []),
+        source: input.source,
+        usedSource: input.source.map((_, i) => i),
+        groups: input.groups,
+        wordMin: existing?.wordMin ?? 14,
+        wordMax: existing?.wordMax ?? 22,
+        kit: input.kit,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      const isActive = useProjects.getState().activeId === input.projectId;
+      set((s) => ({
+        docs: { ...s.docs, [id]: doc },
+        ...(isActive
+          ? {
+              selectedId: id,
+              targetGroupId: null,
+              focusedGroupId: doc.groups[0]?.id ?? null,
+              docView: { kind: "document" as const },
+              midTab: "kit" as const,
+            }
+          : {}),
+      }));
+      await getDb().then((d) => d.put("docs", doc));
+      log("docs", `imported kit document "${doc.name}" (${doc.groups.length} groups, ${input.kit.spans.length} spans)`);
+      return id;
+    },
+
+    updateKitInstructions: (docId, text) =>
+      patchDoc(docId, (d) => (d.kit ? { ...d, kit: { ...d.kit, instructions: text } } : d)),
 
     setExtrasSettings: (extras) => {
       set({ extras });

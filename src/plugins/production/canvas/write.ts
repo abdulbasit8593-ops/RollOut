@@ -21,9 +21,11 @@
 import type { Edge, Node, Viewport } from "@xyflow/react";
 import { KernelError } from "../../../kernel/protocol/errors";
 import type { Plan } from "../../../kernel/protocol/harness";
+import { newId } from "../../../kernel/protocol/ids";
+import { useProjects } from "../../../projects/projectsStore";
 import { canvasStore } from "../../../state/canvasStore";
 import { onCanvasLane } from "../../../state/canvasLane";
-import { upsertDerivedCanvas } from "../../../state/controller";
+import { refreshTabs, upsertDerivedCanvas } from "../../../state/controller";
 import { migrateDoc } from "../../../storage/migrations";
 import { getStorage } from "../../../storage/storage";
 import { SCHEMA_VERSION, type CanvasDoc, type CanvasMeta } from "../../../types";
@@ -185,3 +187,33 @@ export function createCanvasWriter(deps: CanvasWriterDeps) {
 }
 
 export type CanvasWriter = ReturnType<typeof createCanvasWriter>;
+
+/** Create or update an editable (non-derived) canvas for a project inside the canvas lane (e.g. a kit overview canvas). */
+export async function upsertNamedCanvas(projectId: string, name: string, nodes: Node[]): Promise<{ canvasId: string; created: boolean }> {
+  const storage = getStorage();
+  const metas = await storage.listCanvases();
+  const existing = metas.find((m) => m.projectId === projectId && m.name === name && !m.derivedFrom);
+  const now = Date.now();
+  const result = await onCanvasLane(async () => {
+    const id = existing?.id ?? newId("canvas");
+    const prev = existing ? await storage.loadCanvas(existing.id) : null;
+    const doc: CanvasDoc = {
+      schemaVersion: SCHEMA_VERSION,
+      id,
+      name,
+      projectId,
+      viewport: prev?.viewport ?? NEW_VIEW,
+      nodes,
+      edges: prev?.edges ?? [],
+      updatedAt: now,
+    };
+    await storage.saveCanvas(doc);
+    if (!existing) {
+      const index = await storage.getIndex();
+      if (!index.order.includes(id)) await storage.setIndex({ ...index, order: [...index.order, id] });
+    }
+    return { canvasId: id, created: !existing };
+  });
+  if (useProjects.getState().activeId === projectId) await refreshTabs();
+  return result;
+}

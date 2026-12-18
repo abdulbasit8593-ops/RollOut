@@ -41,6 +41,7 @@ import { PRIORITY } from "../kernel/media/scheduler";
 import { log } from "../plugins/terminal/store";
 import { useProjects } from "../projects/projectsStore";
 import { TextEditor } from "./TextEditor";
+import { KitBriefView } from "./KitBriefView";
 import { useDocs } from "./docsStore";
 import {
   buildIndexes,
@@ -257,7 +258,12 @@ function DocNav({ doc }: { doc: DocEntry | undefined }) {
     if (!doc) return new Map<string, string>();
     let h = 0;
     let p = 0;
-    return new Map(doc.groups.map((g) => [g.id, g.kind === "hook" ? `H${++h}` : `P${++p}`]));
+    return new Map(
+      doc.groups.map((g) => {
+        const tag = g.kind === "hook" ? `H${++h}` : `P${++p}`;
+        return [g.id, g.label && g.label !== tag ? `${tag} · ${g.label}` : tag];
+      }),
+    );
   }, [doc]);
 
   const hookGroups = doc?.groups.filter((g) => g.kind === "hook") ?? [];
@@ -841,6 +847,15 @@ function Editor({ doc }: { doc: DocEntry }) {
   const docName = useDraft(doc.name, (name) => name.trim() && void run("docs.rename", { docId: doc.id, name: name.trim() }));
   const focusedGroupId = useDocs((s) => s.focusedGroupId);
   const midTab = useDocs((s) => s.midTab);
+  const lastDocId = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastDocId.current !== doc.id) {
+      lastDocId.current = doc.id;
+      if (doc.kit && useDocs.getState().midTab !== "kit") useDocs.getState().setMidTab("kit");
+      else if (!doc.kit && useDocs.getState().midTab === "kit") useDocs.getState().setMidTab("text");
+    }
+  }, [doc.id, doc.kit]);
+  const activeMidTab = midTab === "kit" && !doc.kit ? "text" : midTab;
   const focusedGroup = doc.groups.find((g) => g.id === focusedGroupId) ?? doc.groups[0];
   useEffect(() => {
     // keep the focus valid when groups change under it
@@ -861,7 +876,10 @@ function Editor({ doc }: { doc: DocEntry }) {
   }, [navTarget]);
   let hooks = 0;
   let paragraphs = 0;
-  const labels = doc.groups.map((g) => (g.kind === "hook" ? `H${++hooks}` : `P${++paragraphs}`));
+  const labels = doc.groups.map((g) => {
+    const tag = g.kind === "hook" ? `H${++hooks}` : `P${++paragraphs}`;
+    return g.label && g.label !== tag ? `${tag} · ${g.label}` : tag;
+  });
   const groupLabel = focusedGroup ? labels[doc.groups.indexOf(focusedGroup)] : "";
 
   return (
@@ -894,14 +912,21 @@ function Editor({ doc }: { doc: DocEntry }) {
         </button>
       </div>
       <div className="mid-tabs">
-        <button className={midTab === "text" ? "on" : ""} onClick={() => useDocs.getState().setMidTab("text")}>
+        {doc.kit && (
+          <button className={activeMidTab === "kit" ? "on" : ""} onClick={() => useDocs.getState().setMidTab("kit")}>
+            Kit brief
+          </button>
+        )}
+        <button className={activeMidTab === "text" ? "on" : ""} onClick={() => useDocs.getState().setMidTab("text")}>
           Text editor
         </button>
-        <button className={midTab === "structure" ? "on" : ""} onClick={() => useDocs.getState().setMidTab("structure")}>
+        <button className={activeMidTab === "structure" ? "on" : ""} onClick={() => useDocs.getState().setMidTab("structure")}>
           Structure
         </button>
       </div>
-      {midTab === "structure" && doc.groups.length === 0 ? (
+      {activeMidTab === "kit" && doc.kit ? (
+        <KitBriefView doc={doc} kit={doc.kit} />
+      ) : activeMidTab === "structure" && doc.groups.length === 0 ? (
         <div className="lib-empty">
           <div className="big">Divide the script</div>
           <div>No HOOK/BODY headers were recognized. Add blocks below, fix the source (bottom-left icon) — or let a model try:</div>
@@ -917,7 +942,7 @@ function Editor({ doc }: { doc: DocEntry }) {
             </button>
           </div>
         </div>
-      ) : midTab === "text" ? (
+      ) : activeMidTab === "text" ? (
         <TextEditor doc={doc} />
       ) : focusedGroup ? (
         <GroupCard doc={doc} group={focusedGroup} label={groupLabel} />

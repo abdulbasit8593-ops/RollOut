@@ -108,6 +108,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
         <ShellBar />
         <CommandPalette />
         <Toasts />
+        <DialogHost />
       </div>
     );
   }

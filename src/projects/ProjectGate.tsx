@@ -11,7 +11,8 @@ import { TrashSimpleIcon } from "@phosphor-icons/react/dist/csr/TrashSimple";
 import { useProjects } from "./projectsStore";
 import { PROJECT_CATEGORIES, type ProjectCategory } from "./types";
 import { enabledCategories } from "./categorySource";
-import { run } from "../commands/ui";
+import { hasCommand, run } from "../commands/ui";
+import { openGateImportDialog } from "./GateImportDialog";
 
 function relTime(t: number): string {
   if (!t) return "never opened";
@@ -108,6 +109,11 @@ export function ProjectGate() {
             <button className="panel-btn accent gate-create ico-btn" onClick={() => void create()}>
               <PlusIcon size={14} weight="bold" /> Create project
             </button>
+            {hasCommand("plan.importKitProject") && (
+              <button className="panel-btn gate-import ico-btn" onClick={() => openGateImportDialog()}>
+                <FolderOpenIcon size={14} /> Import kit…
+              </button>
+            )}
           </div>
         </div>
       </div>

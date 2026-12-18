@@ -14,7 +14,7 @@ import { KernelError } from "../../kernel/protocol/errors";
 import { reg } from "../define";
 import { useDocs } from "../../docs/docsStore";
 import { buildIndexes, documentJson } from "../../docs/docsCore";
-import { MODEL_DURATIONS, type DocEntry, type DocGroup, type DocLine, type DocModel } from "../../docs/types";
+import { MODEL_DURATIONS, type DocEntry, type DocGroup, type DocLine, type DocModel, type KitDocumentData, type MasterPrompt } from "../../docs/types";
 import { libraryAccess } from "../../state/libraryAccess";
 import { useProjects } from "../../projects/projectsStore";
 import { downloadJson } from "../../utils/download";
@@ -205,6 +205,107 @@ export function registerDocsCommands(bus: CommandBus): void {
       const doc = await resolveDoc();
       const hooks = doc.groups.filter((g) => g.kind === "hook").length;
       return { docId: doc.id, hooks, paragraphs: doc.groups.length - hooks, lines: doc.groups.reduce((n, g) => n + g.lines.length, 0) };
+    },
+  );
+
+  const KitBrollMarkParam = z.object({
+    id: z.string().describe("unique mark id"),
+    start: z.number().int().min(0).describe("start character offset in the line"),
+    end: z.number().int().min(0).describe("end character offset in the line"),
+    text: z.string().describe("marked substring"),
+    spanId: z.string().optional().describe("source kit span id"),
+    kind: z.string().optional().describe("span kind such as broll, hook, or avatar"),
+    status: z.string().optional().describe("span production status"),
+    title: z.string().optional().describe("short span title"),
+    thinking: z.string().optional().describe("notes and reasoning for the span"),
+  });
+  const KitLineParam = z.object({
+    id: z.string().describe("unique line id"),
+    text: z.string().describe("spoken line text"),
+    brolls: z.array(KitBrollMarkParam).describe("B-roll marks mapped from kit spans"),
+    leftExtras: z.array(z.string()).describe("leading extra words before the line"),
+    rightExtras: z.array(z.string()).describe("trailing extra words after the line"),
+    durationSec: z.number().describe("clip duration in seconds"),
+    model: ModelSchema,
+  });
+  const KitGroupParam = z.object({
+    id: z.string().describe("unique group id"),
+    kind: z.enum(["hook", "paragraph"]).describe("whether the group is a hook or a body paragraph"),
+    label: z.string().optional().describe("optional display label from the kit section"),
+    lines: z.array(KitLineParam).describe("lines belonging to this group"),
+  });
+  const KitMasterPromptParam = z.object({
+    id: z.string().describe("unique master prompt id"),
+    name: z.string().describe("display name of the master prompt"),
+    text: z.string().describe("master prompt text"),
+    voice: z.enum(["he", "she"]).describe("narrator pronoun: he or she"),
+  });
+
+  reg(
+    bus,
+    {
+      name: "docs.importKitDoc",
+      risk: "change",
+      title: "Import a kit document",
+      description: "Create or replace a project's script document with structured groups, B-roll marks, optional master prompts, and the full Kit brief payload (spans, instructions, analysis, final edit status, revisions, reference scenes, and external sources). Works from the project gate when projectId is passed.",
+      params: z.object({
+        projectId: z.string().optional().describe("target project id; defaults to the currently open project"),
+        name: z.string().trim().min(1).describe("document display name"),
+        source: z.array(z.string()).describe("raw source lines of the script in document order"),
+        groups: z.array(KitGroupParam).describe("structured hook and paragraph groups with lines and B-roll marks"),
+        masterPrompts: z.array(KitMasterPromptParam).optional().describe("optional master prompts such as performance direction"),
+        kit: z
+          .object({
+            schema: z.literal("rollout-kit/1").describe("kit document payload schema identifier"),
+            slug: z.string().min(1).describe("kit folder slug"),
+            title: z.string().describe("kit title"),
+            script: z.string().describe("full raw script text"),
+            spans: z.array(z.record(z.string(), z.unknown())).describe("annotated document spans with references and frames"),
+          })
+          .passthrough()
+          .describe("full KitDocumentData payload for the Kit brief sub-tab"),
+      }),
+      result: z.object({ docId: z.string().describe("created or updated document id") }),
+      undo: "none",
+      availableWhen: "always",
+      agentVisible: true,
+    },
+    async ({ projectId, name, source, groups, masterPrompts, kit }) => {
+      const targetProjectId = projectId ?? useProjects.getState().activeId ?? undefined;
+      if (!targetProjectId) {
+        throw new KernelError("BAD_PARAMS", "Pass a projectId or open a project first.", "Each document belongs to a project.");
+      }
+      const id = await useDocs.getState().importKitDoc({
+        projectId: targetProjectId,
+        name,
+        source,
+        groups: groups as DocGroup[],
+        masterPrompts: masterPrompts as MasterPrompt[] | undefined,
+        kit: kit as unknown as KitDocumentData,
+      });
+      return { docId: id };
+    },
+  );
+
+  reg(
+    bus,
+    {
+      name: "docs.updateKitInstructions",
+      risk: "change",
+      title: "Update kit standing instructions",
+      description: "Save edited standing instructions (imported from claude_instructions.md) on a project document's Kit brief payload.",
+      params: z.object({
+        docId,
+        text: z.string().describe("updated standing instructions markdown text"),
+      }),
+      ...base,
+    },
+    async ({ docId: id, text }) => {
+      const doc = await resolveDoc(id);
+      if (!doc.kit) {
+        throw new KernelError("BAD_PARAMS", `Document "${doc.name}" is not linked to an imported kit.`, "Import a kit first.");
+      }
+      useDocs.getState().updateKitInstructions(doc.id, text);
     },
   );
 
