@@ -14,6 +14,7 @@ import { manifest } from "./manifest";
 import { registerLibraryCommands } from "./commands";
 import { registerDescribeCommands } from "./describe";
 import { configureLibrary, useLibrary } from "./libraryStore";
+import { visibleLibraryItems, visibleLibraryRoots } from "./libraryCore";
 import { LibraryView, takeScreenshot, typeIntoSearch } from "./LibraryView";
 import { armLibraryKeys } from "./keys";
 import { LibraryPanel } from "./LibraryPanel";
@@ -36,9 +37,27 @@ export const activate: Activate = (ctx) => {
   registerLibraryCommands(ctx);
   registerDescribeCommands(ctx);
   setLibraryAccess({ store: useLibrary, useItemSrc, EmbedView: LibraryView, takeScreenshot, itemHandle: (item) => itemHandle(item, useLibrary.getState().roots) });
+  const offProject = ctx.project.onChange((projectId) => {
+    const st = useLibrary.getState();
+    const validRoots = new Set(visibleLibraryRoots(st.roots, projectId).map((r) => r.id));
+    const validItems = new Set(visibleLibraryItems(st.items, st.roots, projectId).map((i) => i.id));
+    const rootBad = st.filters.rootId !== null && !validRoots.has(st.filters.rootId);
+    const selBad = st.selectedId !== null && !validItems.has(st.selectedId);
+    const editBad = st.editingId !== null && !validItems.has(st.editingId);
+    const hoverBad = st.hoveredId !== null && !validItems.has(st.hoveredId);
+    if (rootBad || selBad || editBad || hoverBad) {
+      useLibrary.setState({
+        ...(rootBad ? { filters: { ...st.filters, rootId: null } } : {}),
+        ...(selBad ? { selectedId: null } : {}),
+        ...(editBad ? { editingId: null } : {}),
+        ...(hoverBad ? { hoveredId: null } : {}),
+      });
+    }
+  });
   void useLibrary.getState().init().catch((err: unknown) => ctx.log.error(`the library store failed to load — the tab retries on mount: ${err instanceof Error ? err.message : String(err)}`));
   ctx.log.debug("Library tab, dock panel, Inspector section, settings card and 13 commands registered");
   return () => {
+    offProject();
     disarmKeys();
     setLibraryAccess(null);
     configureLibrary(null);

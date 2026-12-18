@@ -22,6 +22,8 @@ import {
   mergeScan,
   toManifest,
   upsertExternalItem,
+  visibleLibraryItems,
+  visibleLibraryRoots,
   type ExternalEntry,
 } from "./libraryCore";
 import { newId } from "../../utils/ids";
@@ -92,6 +94,7 @@ interface LibraryState {
   purgeCanvasRoot: (canvasId: string) => void;
   retargetCanvasRoot: (oldCanvasId: string, newCanvasId: string, newName: string) => void;
   pruneCanvasRoots: (liveCanvasIds: string[], projectId: string | null) => void;
+  purgeProjectRoots: (projectId: string) => Promise<void>;
   migrateGalleryData: () => Promise<void>;
   resetLibrary: () => void;
   seedFake: (n: number) => void;
@@ -339,14 +342,27 @@ export const useLibrary = create<LibraryState>((set, get) => {
       const { items, roots } = await loadLibrary();
       const map: Record<string, LibraryItem> = {};
       for (const it of items) map[it.id] = { ...it, probeQueued: false };
-      // Browser-demo roots can't survive a reload — their items go missing.
+      // Browser-demo roots can't survive a reload; also strip locations pointing to vanished roots and purge orphaned items left behind in IndexedDB.
       const live = roots.filter((r) => !r.ephemeral);
-      let cleaned = map;
+      const liveRootIds = new Set(live.map((r) => r.id));
       for (const dead of roots.filter((r) => r.ephemeral)) {
-        cleaned = dropRoot(cleaned, dead.id);
         void dbDeleteRoot(dead.id);
       }
+      let cleaned: Record<string, LibraryItem> = {};
+      const orphanIds: string[] = [];
+      for (const [id, it] of Object.entries(map)) {
+        const locs = it.locations.filter((l) => liveRootIds.has(l.rootId));
+        if (locs.length === 0) {
+          orphanIds.push(id);
+          continue;
+        }
+        cleaned[id] = locs.length === it.locations.length ? it : { ...it, locations: locs };
+      }
+      for (const dead of roots.filter((r) => r.ephemeral)) {
+        cleaned = dropRoot(cleaned, dead.id);
+      }
       set({ ready: true, roots: live, items: cleaned });
+      if (orphanIds.length > 0) void dbDeleteItems(orphanIds);
       // no eager warm-up and NO probing at boot: blob-backed clips resolve lazily through the URL cache (useItemSrc),
       // and missing posters are probed when the Library tab mounts (`probeMissing`) — boot reads zero media (G9)
       await get().migrateGalleryData();
@@ -469,12 +485,34 @@ export const useLibrary = create<LibraryState>((set, get) => {
     },
 
     removeRoot: async (rootId) => {
+      const prev = get().items;
+      const nextRoots = get().roots.filter((r) => r.id !== rootId);
+      const nextItems: Record<string, LibraryItem> = {};
+      const removedIds: string[] = [];
+      for (const [id, it] of Object.entries(prev)) {
+        const locations = it.locations.filter((l) => l.rootId !== rootId);
+        if (locations.length === it.locations.length) {
+          nextItems[id] = it;
+          continue;
+        }
+        if (locations.length === 0) {
+          removedIds.push(id);
+          continue;
+        }
+        nextItems[id] = { ...it, locations };
+      }
+      const removed = new Set(removedIds);
       set((s) => ({
-        roots: s.roots.filter((r) => r.id !== rootId),
-        items: dropRoot(s.items, rootId),
+        roots: nextRoots,
+        items: nextItems,
         filters: s.filters.rootId === rootId ? { ...s.filters, rootId: null } : s.filters,
+        selectedId: s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
+        editingId: s.editingId && removed.has(s.editingId) ? null : s.editingId,
+        hoveredId: s.hoveredId && removed.has(s.hoveredId) ? null : s.hoveredId,
+        bucketIds: removed.size ? s.bucketIds.filter((id) => !removed.has(id)) : s.bucketIds,
       }));
-      void dbDeleteRoot(rootId);
+      await dbDeleteRoot(rootId);
+      if (removedIds.length > 0) await dbDeleteItems(removedIds);
       persistItems();
     },
 
@@ -506,7 +544,16 @@ export const useLibrary = create<LibraryState>((set, get) => {
           goners.push(it.id);
         } else items[it.id] = { ...it, locations: locs };
       }
-      set({ roots: get().roots.filter((r) => r.id !== root.id), items });
+      const goneSet = new Set(goners);
+      set((s) => ({
+        roots: s.roots.filter((r) => r.id !== root.id),
+        items,
+        filters: s.filters.rootId === root.id ? { ...s.filters, rootId: null } : s.filters,
+        selectedId: s.selectedId && goneSet.has(s.selectedId) ? null : s.selectedId,
+        editingId: s.editingId && goneSet.has(s.editingId) ? null : s.editingId,
+        hoveredId: s.hoveredId && goneSet.has(s.hoveredId) ? null : s.hoveredId,
+        bucketIds: goneSet.size ? s.bucketIds.filter((id) => !goneSet.has(id)) : s.bucketIds,
+      }));
       void dbDeleteRoot(root.id);
       if (goners.length) void dbDeleteItems(goners);
       persistItems();
@@ -545,16 +592,39 @@ export const useLibrary = create<LibraryState>((set, get) => {
       }
     },
 
+    purgeProjectRoots: async (projectId) => {
+      const targets = get().roots.filter((r) => r.kind === "canvas" && r.projectId === projectId);
+      for (const r of targets) await get().removeRoot(r.id);
+    },
+
     purgeOffline: () => {
-      const items = Object.fromEntries(Object.entries(get().items).filter(([, it]) => !it.missing));
-      const removed = Object.keys(get().items).length - Object.keys(items).length;
+      const removedIds: string[] = [];
+      const items: Record<string, LibraryItem> = {};
+      for (const [id, it] of Object.entries(get().items)) {
+        if (it.missing) removedIds.push(id);
+        else items[id] = it;
+      }
       set({ items });
-      log("library", `purged ${removed} offline item(s)`);
+      if (removedIds.length > 0) void dbDeleteItems(removedIds);
+      log("library", `purged ${removedIds.length} offline item(s)`);
     },
 
     /** Nuke the library: items, roots, progress. A clean slate. */
     resetLibrary: () => {
-      set({ items: {}, roots: get().roots.filter(() => false), scanProgress: {}, selectedId: null, editingId: null });
+      const itemIds = Object.keys(get().items);
+      const rootIds = get().roots.map((r) => r.id);
+      set((s) => ({
+        items: {},
+        roots: [],
+        scanProgress: {},
+        selectedId: null,
+        editingId: null,
+        hoveredId: null,
+        bucketIds: [],
+        filters: { ...s.filters, rootId: null },
+      }));
+      if (itemIds.length > 0) void dbDeleteItems(itemIds);
+      for (const id of rootIds) void dbDeleteRoot(id);
       log("library", "library reset");
     },
 
@@ -668,14 +738,26 @@ export const useLibrary = create<LibraryState>((set, get) => {
   };
 });
 
-/** Selector helpers used by the components. */
+/** Selector helpers used by the components (strictly scoped to live roots and the active project's canvases). */
+export function useVisibleItems(): LibraryItem[] {
+  const items = useLibrary((s) => s.items);
+  const roots = useLibrary((s) => s.roots);
+  const activeProject = useProjects((s) => s.activeId);
+  return visibleLibraryItems(items, roots, activeProject);
+}
+
 export function useFilteredItems(): LibraryItem[] {
   const items = useLibrary((s) => s.items);
+  const roots = useLibrary((s) => s.roots);
   const filters = useLibrary((s) => s.filters);
-  return applyFilters(Object.values(items), filters);
+  const activeProject = useProjects((s) => s.activeId);
+  const scoped = visibleLibraryItems(items, roots, activeProject);
+  const validRoots = new Set(visibleLibraryRoots(roots, activeProject).map((r) => r.id));
+  const effective = filters.rootId && !validRoots.has(filters.rootId) ? { ...filters, rootId: null } : filters;
+  return applyFilters(scoped, effective);
 }
 
 export function useFacets(): { tags: string[]; categories: string[] } {
-  const items = useLibrary((s) => s.items);
-  return collectFacets(Object.values(items));
+  const items = useVisibleItems();
+  return collectFacets(items);
 }

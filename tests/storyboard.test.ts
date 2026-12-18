@@ -142,10 +142,10 @@ describe("the Storyboard rows (FR-PLN-05)", () => {
     expect(rows).toHaveLength(plan.slots.length); // one per slot
     expect(new Set(rows.map((r) => r.id)).size).toBe(plan.slots.length);
     // a timed kind (b-roll, avatar line) is the tall row; a sheet or a kept file the short one
-    expect(rows.find((r) => r.id === "B-041")!.height).toBe(196);
-    expect(rows.find((r) => r.id === "H1-L01")!.height).toBe(196);
-    expect(rows.find((r) => r.id === "S-CAST1")!.height).toBe(150);
-    expect(rows.find((r) => r.id === "A-1")!.height).toBe(150);
+    expect(rows.find((r) => r.id === "B-041")!.height).toBe(496);
+    expect(rows.find((r) => r.id === "H1-L01")!.height).toBe(496);
+    expect(rows.find((r) => r.id === "S-CAST1")!.height).toBe(450);
+    expect(rows.find((r) => r.id === "A-1")!.height).toBe(450);
   });
 
   it("FR-PLN-05: a row carries words, want and why, references, every take and the checks", () => {

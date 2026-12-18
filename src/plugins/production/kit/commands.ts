@@ -13,6 +13,7 @@ import { canonicalPath } from "../../../kernel/media/probeCache";
 import type { PluginContext } from "../../../kernel/plugins/context";
 import { KernelError } from "../../../kernel/protocol/errors";
 import { newId } from "../../../kernel/protocol/ids";
+import { useProjects } from "../../../projects/projectsStore";
 import { createCanvasWriter, upsertNamedCanvas } from "../canvas/write";
 import type { PlanRepo } from "../repo";
 import { importRolloutKit, projectCategoryFor, type RolloutKitImportResult } from "./importRolloutKit";
@@ -57,33 +58,96 @@ function displayNameOf(any: AnyKit): string {
   return seg || "Imported kit";
 }
 
-async function maybeCreateSequence(ctx: PluginContext, fp: RolloutKitImportResult, any: Extract<AnyKit, { format: "rollout-kit/1" }>, projectId: string): Promise<string | undefined> {
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+
+function frameOfAspect(aspect: string | undefined): { width: number; height: number } {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[:x/]\s*(\d+(?:\.\d+)?)\s*$/.exec(aspect ?? "");
+  const w = m ? Number(m[1]) : 9;
+  const h = m ? Number(m[2]) : 16;
+  if (!(w > 0 && h > 0)) return { width: 1080, height: 1920 };
+  if (w < h) return { width: 1080, height: Math.max(16, Math.round((1080 * h) / w)) };
+  if (w > h) return { width: Math.max(16, Math.round((1080 * w) / h)), height: 1080 };
+  return { width: 1080, height: 1080 };
+}
+
+function pickCoverPath(imported: RolloutKitImportResult): string | undefined {
+  const kit = imported.docInput.kit;
+  const asImg = (p: string | null | undefined): string | undefined => {
+    if (!p) return undefined;
+    const s = p.trim();
+    return s && IMAGE_EXT.test(s) ? canonicalPath(s.replace(/\\/g, "/")) : undefined;
+  };
+  for (const sp of kit.spans) {
+    for (const pic of sp.frames) {
+      if (pic.exists === false) continue;
+      const hit = asImg(pic.thumbPath) ?? asImg(pic.absPath);
+      if (hit) return hit;
+    }
+  }
+  for (const t of imported.takes) {
+    if (t.status === "arrived" && t.kind === "image" && t.handle?.src === "file") {
+      return canonicalPath(t.handle.path.replace(/\\/g, "/"));
+    }
+  }
+  for (const r of imported.plan.references) {
+    if (r.handle?.src === "file") {
+      const hit = asImg(r.handle.path);
+      if (hit) return hit;
+    }
+  }
+  for (const sp of kit.spans) {
+    for (const pic of sp.refs) {
+      if (pic.exists === false) continue;
+      const hit = asImg(pic.thumbPath) ?? asImg(pic.absPath);
+      if (hit) return hit;
+    }
+  }
+  for (const v of kit.scenes.videos) {
+    for (const sc of v.scenes) {
+      const hit = asImg(sc.posterAbsPath);
+      if (hit) return hit;
+    }
+  }
+  for (const sh of kit.finalEdit.shots) {
+    const hit = asImg(sh.thumbPath) ?? asImg(sh.frameAbsPath);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+async function maybeCreateSequence(ctx: PluginContext, any: Extract<AnyKit, { format: "rollout-kit/1" }>, projectId: string): Promise<string | undefined> {
   if (!ctx.commands.has("studio.createSequenceFromMedia")) return undefined;
-  if (ctx.project.current() !== projectId) return "Studio sequence skipped because the project is not currently open.";
   const fe = any.kit.finalEdit;
-  const shotClips = fe.shots
-    .filter((s) => Boolean(s.videoAbsPath))
-    .map((s) => ({
-      handle: { src: "file" as const, path: canonicalPath(s.videoAbsPath!.replace(/\\/g, "/")) },
-      kind: "video" as const,
-      label: s.id,
-      ...(s.seconds > 0 ? { durationSec: s.seconds } : {}),
-    }));
-  const clips =
-    shotClips.length > 0
-      ? shotClips
-      : fe.cutExists && fe.cutAbsPath
-        ? [
-            {
-              handle: { src: "file" as const, path: canonicalPath(fe.cutAbsPath.replace(/\\/g, "/")) },
-              kind: "video" as const,
-              label: `${fp.projectName} · Final cut`,
-              ...(fe.duration > 0 ? { durationSec: fe.duration } : {}),
-            },
-          ]
-        : [];
+  const cutPath = fe.cutExists && fe.cutAbsPath ? fe.cutAbsPath : fe.externalCutExists && fe.externalCut ? fe.externalCut : null;
+  let clips: { handle: { src: "file"; path: string }; kind: "video"; label: string; durationSec?: number }[] = [];
+  if (cutPath) {
+    clips = [
+      {
+        handle: { src: "file", path: canonicalPath(cutPath.replace(/\\/g, "/")) },
+        kind: "video",
+        label: "Final edit",
+        ...(fe.duration > 0 ? { durationSec: fe.duration } : {}),
+      },
+    ];
+  } else if (!fe.notCompletedHere) {
+    clips = fe.shots
+      .filter((s) => Boolean(s.videoAbsPath))
+      .map((s) => ({
+        handle: { src: "file", path: canonicalPath(s.videoAbsPath!.replace(/\\/g, "/")) },
+        kind: "video",
+        label: s.id,
+        ...(s.seconds > 0 ? { durationSec: s.seconds } : {}),
+      }));
+  }
   if (clips.length === 0) return undefined;
-  const r = await ctx.commands.dispatch("studio.createSequenceFromMedia", { name: `${fp.projectName} · Cut`, clips, open: false });
+  if (ctx.project.current() === projectId && ctx.commands.has("studio.listSequences")) {
+    const existing = await ctx.commands.dispatch("studio.listSequences", {});
+    if (existing.ok && Array.isArray(existing.value) && (existing.value as { name?: string }[]).some((s) => s.name === "Final edit")) {
+      return undefined;
+    }
+  }
+  const { width, height } = frameOfAspect(any.kit.aspect);
+  const r = await ctx.commands.dispatch("studio.createSequenceFromMedia", { projectId, name: "Final edit", width, height, clips, open: false });
   return r.ok ? undefined : `Could not create Studio sequence: ${r.error.message}`;
 }
 
@@ -143,8 +207,8 @@ async function importIntoProject(
   const canvases: ImportedCanvas[] = [];
   if (opts.buildCanvases ?? true) {
     if (imported.overviewNodes.length > 0) {
-      const ovName = `${stored.title} · References & Cuts`;
-      const ov = await upsertNamedCanvas(projectId, ovName, imported.overviewNodes);
+      const ovName = "References & Cuts";
+      const ov = await upsertNamedCanvas(projectId, ovName, imported.overviewNodes, [`${stored.title} · References & Cuts`]);
       canvases.push({ canvasId: ov.canvasId, name: ovName, section: "overview", nodes: imported.overviewNodes.length, edges: 0, created: ov.created });
     }
     const writer = createCanvasWriter({ repo, project: () => projectId, activeRuns: () => ctx.kernel.getRuns().active });
@@ -152,8 +216,14 @@ async function importIntoProject(
     for (const c of built.canvases) canvases.push({ canvasId: c.canvasId, name: c.name, section: c.section, nodes: c.nodes, edges: c.edges, created: c.created });
   }
 
-  if (opts.createSequence === true) {
-    const warn = await maybeCreateSequence(ctx, imported, any, projectId);
+  const coverPath = pickCoverPath(imported);
+  if (coverPath) {
+    const cur = useProjects.getState().projects[projectId];
+    if (cur && !cur.coverPath) useProjects.getState().setProjectCover(projectId, { coverPath });
+  }
+
+  if (opts.createSequence !== false) {
+    const warn = await maybeCreateSequence(ctx, any, projectId);
     if (warn) imported.report.warnings.push(warn);
   }
 
@@ -217,17 +287,13 @@ async function runImportKitProject(
     readOnly: p.readOnly,
     buildCanvases: p.buildCanvases,
     populateDoc: p.populateDoc,
-    createSequence: false,
+    createSequence: p.createSequence,
   });
 
   const shouldOpen = p.open !== false;
   if (shouldOpen && ctx.commands.has("project.enter")) {
     const er = await ctx.commands.dispatch("project.enter", { projectId });
     if (!er.ok) res.report.warnings.push(`Project created, but could not open it automatically: ${er.error.message}`);
-  }
-  if (p.createSequence === true && shouldOpen && any.format === "rollout-kit/1" && res.fp) {
-    const warn = await maybeCreateSequence(ctx, res.fp, any, projectId);
-    if (warn) res.report.warnings.push(warn);
   }
 
   return { projectId, projectName: name, planId: res.planId, format: res.format, skipped: false, canvases: res.canvases, report: res.report };
@@ -246,7 +312,7 @@ export function registerKitCommands(ctx: PluginContext, repo: PlanRepo): void {
         readOnly: z.boolean().optional().describe("keep the imported plan read-only; defaults to false for rollout-kit/1 and true for project/1"),
         buildCanvases: z.boolean().optional().describe("build section canvases (and References & Cuts overview for rollout-kit/1); defaults to true for rollout-kit/1 and false for project/1"),
         populateDoc: z.boolean().optional().describe("populate the project's Brief document tab with the script, marks, and Kit brief data; defaults to true for rollout-kit/1"),
-        createSequence: z.boolean().optional().describe("when true and Studio is active, also create a timeline sequence from the kit's final cut or shot videos"),
+        createSequence: z.boolean().optional().describe("when Studio is active and the kit has a final edit, also create a Studio timeline sequence (defaults to true)"),
       }),
       result: z.object({
         planId: z.string().describe("the imported plan's id"),
@@ -280,7 +346,7 @@ export function registerKitCommands(ctx: PluginContext, repo: PlanRepo): void {
         readOnly: z.boolean().optional().describe("keep the imported plan read-only; defaults to false for rollout-kit/1 and true for project/1"),
         buildCanvases: z.boolean().optional().describe("build section canvases and References & Cuts overview; defaults to true for rollout-kit/1"),
         populateDoc: z.boolean().optional().describe("populate the new project's Brief document tab; defaults to true for rollout-kit/1"),
-        createSequence: z.boolean().optional().describe("when true and opened with Studio active, also create a timeline sequence from the kit's final cut"),
+        createSequence: z.boolean().optional().describe("when Studio is active and the kit has a final edit, also create a Studio timeline sequence (defaults to true)"),
         open: z.boolean().optional().describe("open the newly created project when done; defaults to true"),
         ifExists: z.enum(["skip", "createNew"]).optional().describe("what to do when a project with the same name or kit path already exists; defaults to createNew"),
       }),

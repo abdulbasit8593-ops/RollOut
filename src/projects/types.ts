@@ -25,6 +25,10 @@ export interface Project {
   id: string;
   name: string;
   category: ProjectCategory;
+  /** optional cover image path on disk (e.g. from an imported kit) */
+  coverPath?: string;
+  /** optional stored poster key in the canvas posters store */
+  coverPosterKey?: string;
   createdAt: number;
   lastOpenedAt: number;
 }

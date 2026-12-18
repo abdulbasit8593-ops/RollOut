@@ -13,6 +13,7 @@ import type {
   LibraryRoot,
 } from "./types";
 import { MANIFEST_NAME } from "./types";
+export { visibleLibraryItems, visibleLibraryRoots } from "../../state/libraryAccess";
 
 export const VIDEO_EXTS = ["mp4", "mov", "webm", "mkv", "m4v", "avi"];
 

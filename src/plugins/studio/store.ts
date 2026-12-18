@@ -26,7 +26,7 @@ import { useProjects } from "../../projects/projectsStore";
 import { newId } from "../../utils/ids";
 import { clipDuration, mainTrack, sortClips, type Clip, type TimelineDoc } from "./timeline/model";
 import { addClip, createDoc, layoutMain, removeClips, setDocProps, type ClipInput } from "./timeline/ops";
-import { applyEdit, deleteDoc, deleteTimelinesForProject, docOf, dropTransientDocs, initTimelines, insertDoc, loadTimelines, resetTimelineForTests, useTimeline } from "./timeline/store";
+import { applyEdit, deleteDoc, deleteTimelinesForProject, docOf, dropTransientDocs, initTimelines, insertDoc, insertDocForProject, loadTimelines, resetTimelineForTests, useTimeline } from "./timeline/store";
 
 export type { TimelineDoc as Sequence };
 
@@ -226,6 +226,7 @@ function writeClosed(ids: string[]): void {
 /** the sequence-node plugin builds documents through these (the Studio owns the database) */
 export const studioProjectId = (): string => projectIdNow();
 export const insertSequenceDoc = (doc: TimelineDoc): Promise<void> => insertDoc(doc);
+export const insertSequenceDocForProject = (doc: TimelineDoc): Promise<void> => insertDocForProject(doc);
 
 const projectIdNow = (): string => {
   const id = useProjects.getState().activeId;

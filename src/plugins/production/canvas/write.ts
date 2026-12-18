@@ -80,8 +80,8 @@ const KEPT_SECTION = "kept media only (an imported kit's uploads, copies and cle
 /** where a new canvas opens its view */
 const NEW_VIEW: Viewport = { x: 40, y: 40, zoom: 0.6 };
 
-/** the canvas's name: "<plan title> · <section label> (plan)" */
-export const canvasNameOf = (plan: Plan, section: string): string => `${plan.title} · ${sectionLabel(plan, section)} (plan)`;
+/** the canvas's name: "<section label>" (the project chip already names the project) */
+export const canvasNameOf = (plan: Plan, section: string): string => sectionLabel(plan, section);
 
 export function createCanvasWriter(deps: CanvasWriterDeps) {
   let lane: Promise<unknown> = Promise.resolve();
@@ -189,10 +189,11 @@ export function createCanvasWriter(deps: CanvasWriterDeps) {
 export type CanvasWriter = ReturnType<typeof createCanvasWriter>;
 
 /** Create or update an editable (non-derived) canvas for a project inside the canvas lane (e.g. a kit overview canvas). */
-export async function upsertNamedCanvas(projectId: string, name: string, nodes: Node[]): Promise<{ canvasId: string; created: boolean }> {
+export async function upsertNamedCanvas(projectId: string, name: string, nodes: Node[], aliases: readonly string[] = []): Promise<{ canvasId: string; created: boolean }> {
   const storage = getStorage();
   const metas = await storage.listCanvases();
-  const existing = metas.find((m) => m.projectId === projectId && m.name === name && !m.derivedFrom);
+  const matchNames = new Set([name, ...aliases]);
+  const existing = metas.find((m) => m.projectId === projectId && matchNames.has(m.name) && !m.derivedFrom);
   const now = Date.now();
   const result = await onCanvasLane(async () => {
     const id = existing?.id ?? newId("canvas");

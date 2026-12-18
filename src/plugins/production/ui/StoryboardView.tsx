@@ -1,44 +1,32 @@
 /**
- * The Storyboard tab: the plan of record of one ad, on one screen.
+ * The Storyboard tab: visual review board for one production plan.
  *
- *   the head      which plan, its stages, trust, spend, the gates, the script gate (PlanHeader)
- *   the strip     the ad to scale: a lane per hook and one Body lane (AdStrip, FR-PLN-06)
- *   the filters   All · To review · Redo · Approved · In progress · Check flags, and the search (FilterBar)
- *   the rows      one per slot in script order, grouped by the playbook's groups (SlotRow, FR-PLN-05)
- *   the player    ONE MediaView for the selected take, and what made it (Player)
- *
- * The rows are WINDOWED in house (windowing.ts): every row has a fixed height,
- * the scroll position picks the rows on screen plus four on each side, and only
- * those mount — a 400-slot plan mounts at most 14 rows, each inside its element
- * budget (NFR-PERF-03). The view re-renders when the window's rows change,
- * never per scroll frame, and subscribes to no per-frame value.
- *
- * Its data is the store's (storyboardStore.ts — read through the same commands
- * an agent uses); its keys are the `plan.storyboard` surface's (surface.ts —
- * the root carries `data-surface`); its buttons dispatch as the person. An
- * empty project offers two big actions: import a finished kit, start a plan.
+ *   the head      script summary KPIs (moved from Document tab) + script confirmation when waiting
+ *   the strip     collapsible ad timeline overview (FR-PLN-06)
+ *   the filters   All · To review · Redo · Approved · In progress, and search (/)
+ *   the rows      windowed large-preview scene cards (FR-PLN-05, NFR-PERF-03)
+ *   the player    full 9:16 uncropped MediaView + Built from references + review actions
  */
 import "./storyboard.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { hasCommand } from "../../../commands/ui";
-import { useApp } from "../../../state/appStore";
+import { useDocs } from "../../../docs/docsStore";
+import { kitScriptSummaryOf } from "../../../docs/kitSummary";
 import { slotKindOf } from "../../../kernel/protocol/harness";
-import { manifest } from "../manifest";
-import { STORYBOARD_SURFACE } from "../surface";
-import { setActivePlan } from "../planHistory";
+import { useProjects } from "../../../projects/projectsStore";
+import { useApp } from "../../../state/appStore";
 import { useLiveSlots } from "../liveSlots";
-import { usePlanFeed } from "./feed";
-import { loadPlans, select, setShownRows, storyboardMounted, toggleGroup, useStoryboard } from "./storyboardStore";
-import { aspectOf, buildRows, countsOf, defaultSelection, filterRows, flatRows, GROUP_HEIGHT, reviewByStage, searchRows, stageView, stripOf, type RowGroup, type SlotRow } from "./derive";
-import { prefixSums, revealScroll, visibleRange } from "./windowing";
-import { PlanHeader, PlanMakers } from "./PlanHeader";
+import { manifest } from "../manifest";
+import { setActivePlan } from "../planHistory";
+import { STORYBOARD_SURFACE } from "../surface";
 import { AdStrip } from "./AdStrip";
+import { aspectOf, buildRows, countsOf, defaultSelection, filterRows, flatRows, GROUP_HEIGHT, searchRows, stripOf, type RowGroup, type SlotRow } from "./derive";
+import { usePlanFeed } from "./feed";
 import { FilterBar } from "./FilterBar";
-import { SlotRowView } from "./SlotRow";
+import { PlanHeader } from "./PlanHeader";
 import { Player } from "./Player";
-import { CheckPopoverView } from "./CheckChips";
-import { openImportKitDialog } from "./ImportKitDialog";
-import { openNewPlanDialog } from "./NewPlanDialog";
+import { SlotRowView } from "./SlotRow";
+import { loadPlans, select, setFilter, setShownRows, storyboardMounted, toggleGroup, useStoryboard } from "./storyboardStore";
+import { prefixSums, revealScroll, visibleRange } from "./windowing";
 
 /** the Storyboard's tab id, read from the manifest (never spelled as a literal — C20) */
 const TAB_ID = manifest.contributes.tabs![0].id;
@@ -59,18 +47,8 @@ function itemsOf(groups: readonly RowGroup[], collapsed: Readonly<Record<string,
 function EmptyProject({ hiddenArchived }: { hiddenArchived: number }) {
   return (
     <div className="sb-empty">
-      <h2>No plan in this project yet</h2>
-      <p>A plan of record holds one ad: its script, the slots that cover it, every take and every decision.</p>
-      <div className="sb-empty-acts">
-        <button type="button" className="sb-big" disabled={!hasCommand("plan.importKit")} onClick={() => openImportKitDialog()}>
-          <b>Import a finished kit</b>
-          <span>Read a finished ad's folder as a read-only plan, with its takes and marks.</span>
-        </button>
-        <button type="button" className="sb-big" disabled={!hasCommand("plan.create")} onClick={() => openNewPlanDialog()}>
-          <b>Start a new plan</b>
-          <span>Choose a playbook and give it the script; a person confirms the script first.</span>
-        </button>
-      </div>
+      <h2>No storyboard yet</h2>
+      <p>Import a production kit from the Projects gallery or propose a plan for this project to see its scenes and takes here.</p>
       {hiddenArchived > 0 ? <p className="sb-none">{`${hiddenArchived} archived plan${hiddenArchived === 1 ? " is" : "s are"} hidden.`}</p> : null}
     </div>
   );
@@ -85,8 +63,6 @@ export function StoryboardView() {
   const takes = useStoryboard((s) => s.takes);
   const marks = useStoryboard((s) => s.marks);
   const verdicts = useStoryboard((s) => s.verdicts);
-  const checksNote = useStoryboard((s) => s.checksNote);
-  const spend = useStoryboard((s) => s.spend);
   const filter = useStoryboard((s) => s.filter);
   const query = useStoryboard((s) => s.query);
   const selection = useStoryboard((s) => s.selection);
@@ -95,8 +71,21 @@ export function StoryboardView() {
   const error = useStoryboard((s) => s.error);
   const onTab = useApp((s) => s.view === TAB_ID);
   const liveSlots = useLiveSlots(planId);
+  const activeProject = useProjects((s) => s.activeId);
+  const docs = useDocs((s) => s.docs);
+
+  const summary = useMemo(() => {
+    const pid = plan?.projectId ?? activeProject;
+    if (!pid) return null;
+    const kit = Object.values(docs).find((d) => d.projectId === pid && d.kit)?.kit;
+    return kit ? kitScriptSummaryOf(kit) : null;
+  }, [docs, plan?.projectId, activeProject]);
 
   useEffect(() => storyboardMounted(), []);
+  // If the hidden "Check flags" filter was active previously, return to All.
+  useEffect(() => {
+    if (filter === "flags") setFilter("all");
+  }, [filter]);
   // Ctrl+Z on the Storyboard undoes THIS plan's edits (planHistory's active plan)
   useEffect(() => {
     setActivePlan(onTab ? planId : null);
@@ -110,17 +99,25 @@ export function StoryboardView() {
   const built = useMemo(() => (plan ? buildRows(plan, takes, marks, verdicts, liveSlots) : []), [plan, takes, marks, verdicts, liveSlots]);
   const matched = useMemo(() => searchRows(built, query), [built, query]);
   const counts = useMemo(() => countsOf(flatRows(matched)), [matched]);
-  const groups = useMemo(() => filterRows(matched, filter), [matched, filter]);
+  const groups = useMemo(() => filterRows(matched, filter === "flags" ? "all" : filter), [matched, filter]);
   const items = useMemo(() => itemsOf(groups, collapsed), [groups, collapsed]);
   const heights = useMemo(() => items.map((it) => (it.kind === "group" ? GROUP_HEIGHT : it.row.height)), [items]);
   const offsets = useMemo(() => prefixSums(heights), [heights]);
   const shown = useMemo(() => items.flatMap((it) => (it.kind === "row" ? [it.row] : [])), [items]);
   const strip = useMemo(() => (plan ? stripOf(plan, takes, marks, liveSlots) : null), [plan, takes, marks, liveSlots]);
-  const stages = useMemo(() => (plan ? stageView(plan, takes, marks) : null), [plan, takes, marks]);
-  const review = useMemo(() => reviewByStage(flatRows(built)), [built]);
   const aspect = useMemo(() => aspectOf(plan?.playbook.frozen.format.aspect), [plan]);
   const selectedRow = useMemo(() => (selection ? (flatRows(built).find((r) => r.id === selection.slotId) ?? null) : null), [built, selection]);
   const kindLabel = useCallback((id: string) => (plan ? (slotKindOf(plan.playbook.frozen, id)?.label ?? id) : id), [plan]);
+
+  // Auto-select the first scene with a take once per loaded plan so the preview sidebar is populated immediately.
+  const autoPickedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!plan || selection || shown.length === 0) return;
+    if (autoPickedFor.current === plan.id) return;
+    autoPickedFor.current = plan.id;
+    const first = shown.find((r) => r.parts.some((p) => p.takes.some((c) => c.take.status === "arrived"))) ?? shown[0];
+    if (first) select(defaultSelection(first));
+  }, [plan, selection, shown]);
 
   // the keys walk the rows SHOWN (filtered, searched, not folded)
   useEffect(() => setShownRows(shown), [shown]);
@@ -188,28 +185,18 @@ export function StoryboardView() {
     select(s.selection?.slotId === slotId ? s.selection : defaultSelection(row));
   }, []);
 
-  const head = (
-    <header className="sb-head">
-      <div className="sb-head-row">
-        <span className="sb-title">Storyboard</span>
-        <span className="sb-grow" />
-        <PlanMakers />
-      </div>
-    </header>
-  );
-
   let body: React.ReactNode;
   if (plans === null || (planId !== null && !plan)) {
     body = (
       <>
-        {head}
-        <div className="sb-empty">{error ? <p className="sb-fault">{error}</p> : <p className="sb-none">{loading ?? "Reading the plans…"}</p>}</div>
+        <PlanHeader plan={null} summary={summary} />
+        <div className="sb-empty">{error ? <p className="sb-fault">{error}</p> : <p className="sb-none">{loading ?? "Loading storyboard…"}</p>}</div>
       </>
     );
-  } else if (!plan || !stages) {
+  } else if (!plan) {
     body = (
       <>
-        {head}
+        <PlanHeader plan={null} summary={summary} />
         {error ? <p className="sb-fault sb-banner">{error}</p> : null}
         <EmptyProject hiddenArchived={hiddenArchived} />
       </>
@@ -217,25 +204,36 @@ export function StoryboardView() {
   } else {
     body = (
       <>
-        <PlanHeader plan={plan} plans={plans} stages={stages} review={review} spend={spend} />
+        <PlanHeader plan={plan} summary={summary} />
         {strip ? <AdStrip strip={strip} selectedSlotId={selection?.slotId ?? null} kindLabel={kindLabel} onPick={pickSlot} /> : null}
-        <FilterBar counts={counts} filter={filter} query={query} />
+        <FilterBar counts={counts} filter={filter === "flags" ? "all" : filter} query={query} />
         {loading ? <div className="sb-none sb-banner">{loading}</div> : null}
         {error ? <div className="sb-fault sb-banner">{error}</div> : null}
         <div className="sb-main">
           <div className="sb-list" ref={setScroller} onScroll={remeasure}>
             {items.length === 0 ? (
-              <div className="sb-none sb-list-empty">{plan.slots.length === 0 ? "This plan has no slots yet: an agent proposes them (plan.propose) once the script is confirmed." : "No slot matches this filter and search."}</div>
+              <div className="sb-none sb-list-empty">
+                {plan.slots.length === 0 ? "This storyboard has no slots yet." : "No scene matches the current filter and search."}
+              </div>
             ) : (
-              <div className="sb-list-inner" style={{ height: offsets[items.length] }}>
+              <div className="sb-list-inner" style={{ height: offsets[items.length] + 20 }}>
                 {items.slice(range[0], range[1]).map((it, k) => {
                   const i = range[0] + k;
                   return it.kind === "group" ? (
-                    <button key={`g:${it.id}`} type="button" className="sb-group" data-folded={it.collapsed ? "" : undefined} style={{ top: offsets[i], height: GROUP_HEIGHT }} aria-expanded={!it.collapsed} onClick={() => toggleGroup(it.id)}>
-                      {`${it.label} · ${it.count} ${it.count === 1 ? "slot" : "slots"}${it.collapsed ? " — folded, click to open" : ""}`}
+                    <button
+                      key={`g:${it.id}`}
+                      type="button"
+                      className="sb-group"
+                      data-folded={it.collapsed ? "" : undefined}
+                      style={{ top: offsets[i], height: GROUP_HEIGHT }}
+                      aria-expanded={!it.collapsed}
+                      onClick={() => toggleGroup(it.id)}
+                    >
+                      <span className="sb-group-name">{it.label}</span>
+                      <span className="sb-group-cnt">{it.count}</span>
                     </button>
                   ) : (
-                    <SlotRowView key={it.row.id} row={it.row} top={offsets[i]} selection={selection?.slotId === it.row.id ? selection : null} checksOn={verdicts !== null} checksNote={checksNote} aspect={aspect} />
+                    <SlotRowView key={it.row.id} row={it.row} top={offsets[i]} selection={selection?.slotId === it.row.id ? selection : null} aspect={aspect} />
                   );
                 })}
               </div>
@@ -243,7 +241,6 @@ export function StoryboardView() {
           </div>
           <Player plan={plan} row={selectedRow} selection={selection} onTab={onTab} />
         </div>
-        <CheckPopoverView />
       </>
     );
   }

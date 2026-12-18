@@ -25,6 +25,24 @@ export interface LibraryStoreView {
   purgeCanvasRoot: (canvasId: string) => void;
   retargetCanvasRoot: (oldCanvasId: string, newCanvasId: string, newName: string) => void;
   pruneCanvasRoots: (liveCanvasIds: string[], projectId: string | null) => void;
+  purgeProjectRoots?: (projectId: string) => Promise<void>;
+}
+
+/** Roots visible for a project: all disk folders plus canvas roots that explicitly belong to that project (never other projects or unstamped legacy canvas roots). */
+export function visibleLibraryRoots(roots: readonly LibraryRoot[], activeProjectId: string | null): LibraryRoot[] {
+  return roots.filter((r) => r.kind !== "canvas" || (activeProjectId !== null && r.projectId === activeProjectId));
+}
+
+/** Items visible for a project: only items with at least one location in a visible root (never orphaned `locations: []` ghosts or items exclusive to another project's canvas). */
+export function visibleLibraryItems(
+  items: Record<string, LibraryItem> | readonly LibraryItem[],
+  roots: readonly LibraryRoot[],
+  activeProjectId: string | null,
+): LibraryItem[] {
+  const liveIds = new Set(visibleLibraryRoots(roots, activeProjectId).map((r) => r.id));
+  if (liveIds.size === 0) return [];
+  const list: readonly LibraryItem[] = Array.isArray(items) ? items : Object.values(items);
+  return list.filter((it) => it.locations.some((l) => liveIds.has(l.rootId)));
 }
 
 export interface LibraryAccess {
@@ -50,6 +68,7 @@ const emptyStore = create<LibraryStoreView>(() => ({
   purgeCanvasRoot: () => {},
   retargetCanvasRoot: () => {},
   pruneCanvasRoots: () => {},
+  purgeProjectRoots: async () => {},
 }));
 
 const EMPTY: LibraryAccess = {

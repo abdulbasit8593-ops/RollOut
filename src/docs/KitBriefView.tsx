@@ -322,13 +322,8 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
     return c;
   }, [kit.spans]);
 
-  const statusCounts = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const s of kit.spans) c[s.status] = (c[s.status] ?? 0) + 1;
-    return c;
-  }, [kit.spans]);
-
   const selected = useMemo(() => kit.spans.find((s) => s.id === selectedId) ?? null, [kit.spans, selectedId]);
+  const showInspector = Boolean(selected || kit.requests.length > 0);
 
   const lines = useMemo(() => {
     const out: { s: number; e: number; text: string }[] = [];
@@ -348,7 +343,7 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
   };
 
   return (
-    <div className="kit-split">
+    <div className={`kit-split${showInspector ? "" : " no-insp"}`}>
       <div className="kit-script-col">
         <div className="kit-toolbar">
           <div className="kit-chips">
@@ -365,6 +360,10 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter spans or words…" />
           </label>
         </div>
+
+        {!selected && kit.spans.length > 0 && (
+          <div className="kit-note-line">Click any highlighted span in the script to view its notes, reference frames, and generated takes.</div>
+        )}
 
         {(kit.scriptFile || kit.sourceNote || kit.statusNote) && (
           <div className="kit-note-line">
@@ -457,6 +456,7 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
         )}
       </div>
 
+      {showInspector && (
       <aside className="kit-insp">
         {selected ? (
           <>
@@ -465,7 +465,7 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
               <span className="kit-pill">{KIND_LABELS[selected.kind] ?? selected.kind}</span>
               <span className={`kit-pill st-${selected.status}`}>{STATUS_LABELS[selected.status] ?? selected.status}</span>
               <span className="grow" />
-              <button type="button" className="icon-btn" title="Back to summary" onClick={() => setSelectedId(null)}>
+              <button type="button" className="icon-btn" title="Close span details" onClick={() => setSelectedId(null)}>
                 <X size={13} />
               </button>
             </div>
@@ -490,46 +490,23 @@ function ScriptSubView({ kit }: { kit: KitDocumentData }) {
             </section>
           </>
         ) : (
-          <>
-            <div className="kit-subh">Script summary</div>
-            <div className="kit-tiles compact">
-              <div className="kit-tile">
-                <b>{kit.spans.length}</b>
-                <span>Spans</span>
+          <section className="kit-insp-sec">
+            <div className="kit-subh">B-roll requests ({kit.requests.length})</div>
+            {kit.requests.map((r, i) => (
+              <div key={r.id ?? i} className="kit-card-row">
+                <div className="kit-row-top">
+                  <strong>{r.id ?? `R${i + 1}`}</strong>
+                  <span className="kit-pill">{r.status ?? "new"}</span>
+                </div>
+                {r.quote && <div className="kit-muted">“{r.quote}”</div>}
+                {r.note && <div>{r.note}</div>}
+                {r.answer && <div className="kit-muted">Answer: {r.answer}</div>}
               </div>
-              <div className="kit-tile">
-                <b>{placed.length}</b>
-                <span>Matched</span>
-              </div>
-              <div className="kit-tile">
-                <b>{statusCounts.approved ?? 0}</b>
-                <span>Approved</span>
-              </div>
-              <div className="kit-tile">
-                <b>{kit.requests.filter((r) => r.status === "new").length}</b>
-                <span>Open requests</span>
-              </div>
-            </div>
-            <p className="kit-muted">Click any highlighted span in the script to view its notes, reference frames, and generated takes.</p>
-            {kit.requests.length > 0 && (
-              <section className="kit-insp-sec">
-                <div className="kit-subh">B-roll requests ({kit.requests.length})</div>
-                {kit.requests.map((r, i) => (
-                  <div key={r.id ?? i} className="kit-card-row">
-                    <div className="kit-row-top">
-                      <strong>{r.id ?? `R${i + 1}`}</strong>
-                      <span className="kit-pill">{r.status ?? "new"}</span>
-                    </div>
-                    {r.quote && <div className="kit-muted">“{r.quote}”</div>}
-                    {r.note && <div>{r.note}</div>}
-                    {r.answer && <div className="kit-muted">Answer: {r.answer}</div>}
-                  </div>
-                ))}
-              </section>
-            )}
-          </>
+            ))}
+          </section>
         )}
       </aside>
+      )}
     </div>
   );
 }

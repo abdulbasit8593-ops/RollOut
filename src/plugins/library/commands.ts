@@ -17,7 +17,7 @@ import { requireNode, requireSelectedVideoGens } from "../../commands/defs/canva
 import { assignFrameFromSpec } from "../../canvas/frameAssign";
 import { SPEED_MAX, SPEED_MIN } from "../../media/editSchema";
 import { useLibrary } from "./libraryStore";
-import { absolutePath, applyFilters } from "./libraryCore";
+import { absolutePath, applyFilters, visibleLibraryItems, visibleLibraryRoots } from "./libraryCore";
 import { addItemToCanvas, placeScreenshotNode, specOfItem } from "./canvasIn";
 import { sendToLibrary } from "./canvasBridge";
 import { librarifyNode } from "./librarify";
@@ -124,7 +124,14 @@ export function registerLibraryCommands(ctx: PluginContext): void {
     async ({ query, mediaKind, rootId, tags, categories, minStars, includeMissing, sort, limit, offset }) => {
       await useLibrary.getState().init();
       const st = useLibrary.getState();
-      const hits = applyFilters(Object.values(st.items), {
+      const activeProject = ctx.project.current();
+      const scopedRoots = activeProject !== null ? visibleLibraryRoots(st.roots, activeProject) : st.roots;
+      const liveRootIds = new Set(scopedRoots.map((r) => r.id));
+      const scopedItems =
+        activeProject !== null
+          ? visibleLibraryItems(st.items, st.roots, activeProject)
+          : Object.values(st.items).filter((it) => it.locations.some((l) => liveRootIds.has(l.rootId)));
+      const hits = applyFilters(scopedItems, {
         ...EMPTY_FILTERS,
         query: query ?? "",
         mediaKind,
@@ -138,12 +145,12 @@ export function registerLibraryCommands(ctx: PluginContext): void {
       const page = hits.slice(offset, offset + limit);
       const end = Math.min(offset, hits.length) + page.length;
       return {
-        items: page.map((it) => itemView(it, st.roots)),
+        items: page.map((it) => itemView(it, scopedRoots)),
         total: hits.length,
         returned: page.length,
         offset,
         next: end < hits.length ? { offset: end, limit } : null,
-        roots: st.roots.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? "fs", path: r.path, ...(r.projectId ? { projectId: r.projectId } : {}) })),
+        roots: scopedRoots.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? "fs", path: r.path, ...(r.projectId ? { projectId: r.projectId } : {}) })),
       };
     },
   );

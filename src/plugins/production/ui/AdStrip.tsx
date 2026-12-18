@@ -1,20 +1,9 @@
 /**
- * The ad, to scale (FR-PLN-06): a lane per hook and one Body lane, a bar per
- * timed slot as wide as its seconds, coloured by its state.
- *
- *   THE AD, TO SCALE   0s      5s      10s      15s
- *   Hook 1  ▓▓▓▓░░▓▓▓
- *   Body    ▓▓▓▓▓▓░░░▓▓▓▓▓▓▓▓░░▓▓▓▓      ▓ approved ░ to review ▒ redo · nothing yet
- *
- * A lane holds one TRACK per timed slot kind (avatar lines, b-rolls), so a
- * b-roll over a line never hides it. Each track is ONE element whose
- * background is a gradient with a stop per bar (`laneGradient`) — a 400-slot
- * ad costs a handful of elements, not 400. A click finds the bar under the
- * pointer (`barAt`) and selects its slot; the hover text is written straight
- * to the track's `title` (no React render per mouse move). The selected slot
- * wears one marker.
+ * The ad timeline overview (FR-PLN-06): a lane per hook and one Body lane, a
+ * bar per timed slot as wide as its seconds, coloured by its state token. Each
+ * track renders as one CSS gradient element so large plans stay fast.
  */
-import { memo, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { barAt, laneGradient, PART_STATES, secText, STATE_COLOR, STATE_LABEL, ticksOf, type Strip, type StripBar } from "./derive";
 
 const pctOf = (t: number, end: number): string => `${end > 0 ? Math.min(100, Math.max(0, (t / end) * 100)) : 0}%`;
@@ -43,51 +32,57 @@ function Track({ bars, end, label, onPick }: { bars: StripBar[]; end: number; la
 }
 
 export const AdStrip = memo(function AdStrip({ strip, selectedSlotId, kindLabel, onPick }: { strip: Strip; selectedSlotId: string | null; kindLabel: (kindId: string) => string; onPick: (slotId: string) => void }) {
+  const [open, setOpen] = useState(true);
   const end = strip.end;
-  if (end <= 0) {
-    return (
-      <section className="sb-strip">
-        <div className="sb-strip-head">
-          <span className="sb-strip-title">The ad, to scale</span>
-          <span className="sb-none">no timed slots yet — the plan has no b-rolls or avatar lines</span>
-        </div>
-      </section>
-    );
-  }
+  if (end <= 0) return null;
+
   return (
-    <section className="sb-strip">
+    <section className={`sb-strip${open ? "" : " is-collapsed"}`}>
       <div className="sb-strip-head">
-        <span className="sb-strip-title">The ad, to scale</span>
-        <div className="sb-ticks">
-          {ticksOf(end).map((t) => (
-            <span key={t} style={{ left: pctOf(t, end) }}>{`${t}s`}</span>
-          ))}
-        </div>
-      </div>
-      {strip.lanes.map((lane) => {
-        const mark = selectedSlotId ? lane.bars.find((b) => b.slotId === selectedSlotId) : undefined;
-        return (
-          <div key={lane.id} className="sb-lane">
-            <span className="sb-lane-label" title={lane.label}>
-              {lane.label}
-            </span>
-            <div className="sb-lane-tracks">
-              {lane.tracks.length === 0 ? <div className="sb-track is-empty" title="no timed slots in this section" /> : null}
-              {lane.tracks.map((track) => (
-                <Track key={track} bars={lane.bars.filter((b) => b.track === track)} end={end} label={`${lane.label} · ${kindLabel(track)}`} onPick={onPick} />
-              ))}
-              {mark ? <i className="sb-strip-mark" style={{ left: pctOf(mark.start, end), width: pctOf(mark.seconds, end) }} /> : null}
-            </div>
+        <button type="button" className="sb-strip-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <span>{open ? "▾" : "▸"}</span>
+          <span className="sb-strip-title">Ad timeline</span>
+        </button>
+        {open ? (
+          <div className="sb-ticks">
+            {ticksOf(end).map((t) => (
+              <span key={t} style={{ left: pctOf(t, end) }}>{`${t}s`}</span>
+            ))}
           </div>
-        );
-      })}
-      <div className="sb-legend">
-        {PART_STATES.map((s) => (
-          <span key={s} className="sb-key" style={{ "--sw": STATE_COLOR[s] } as CSSProperties}>
-            {STATE_LABEL[s]}
-          </span>
-        ))}
+        ) : (
+          <span className="sb-none">{`${strip.lanes.length} lanes · ${end.toFixed(1)}s`}</span>
+        )}
       </div>
+      {open ? (
+        <>
+          <div className="sb-lanes">
+            {strip.lanes.map((lane) => {
+              const mark = selectedSlotId ? lane.bars.find((b) => b.slotId === selectedSlotId) : undefined;
+              return (
+                <div key={lane.id} className="sb-lane">
+                  <span className="sb-lane-label" title={lane.label}>
+                    {lane.label}
+                  </span>
+                  <div className="sb-lane-tracks">
+                    {lane.tracks.length === 0 ? <div className="sb-track is-empty" title="no timed slots in this section" /> : null}
+                    {lane.tracks.map((track) => (
+                      <Track key={track} bars={lane.bars.filter((b) => b.track === track)} end={end} label={`${lane.label} · ${kindLabel(track)}`} onPick={onPick} />
+                    ))}
+                    {mark ? <i className="sb-strip-mark" style={{ left: pctOf(mark.start, end), width: pctOf(mark.seconds, end) }} /> : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="sb-legend">
+            {PART_STATES.map((s) => (
+              <span key={s} className="sb-key" style={{ "--sw": STATE_COLOR[s] } as CSSProperties}>
+                {STATE_LABEL[s]}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : null}
     </section>
   );
 });

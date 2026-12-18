@@ -11,11 +11,14 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { ExportIcon } from "@phosphor-icons/react/dist/csr/Export";
 import { FilmStripIcon } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { useApp, type CtxMenuItem } from "../state/appStore";
+import { useProjects } from "../projects/projectsStore";
+import { displayCanvasName } from "../projects/canvasLabel";
 import { run } from "../commands/ui";
 
 export function TabsBar() {
   const canvases = useApp((s) => s.canvases);
   const activeId = useApp((s) => s.activeId);
+  const projectName = useProjects((s) => (s.activeId ? s.projects[s.activeId]?.name : null));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
@@ -57,17 +60,19 @@ export function TabsBar() {
   return (
     <div className="tabsbar">
       <div className="tabs">
-        {canvases.map((c) => (
+        {canvases.map((c) => {
+          const label = displayCanvasName(c.name, projectName);
+          return (
           <div
             key={c.id}
             className={`tab ${c.id === activeId ? "active" : ""}`}
             onClick={() => void run("workspace.switchCanvas", { canvasId: c.id })}
             onDoubleClick={() => {
               if (c.id !== activeId) return;
-              startRename(c.id, c.name);
+              startRename(c.id, label);
             }}
-            onContextMenu={(e) => menuFor(e, c.id, c.name)}
-            title={`${c.derivedFrom ? "Drawn from a plan: change the plan to add or remove cards · " : ""}${c.id === activeId ? "Double-click to rename · right-click for more" : c.name}`}
+            onContextMenu={(e) => menuFor(e, c.id, label)}
+            title={`${c.derivedFrom ? "Drawn from a plan: change the plan to add or remove cards · " : ""}${c.id === activeId ? "Double-click to rename · right-click for more" : label}`}
           >
             {editingId === c.id ? (
               <input
@@ -83,11 +88,12 @@ export function TabsBar() {
             ) : (
               <>
                 {c.derivedFrom ? <FilmStripIcon size={12} className="tab-plan" /> : null}
-                {c.name}
+                {label}
               </>
             )}
           </div>
-        ))}
+          );
+        })}
         <button className="icon-btn ico-btn tab-new" title="New canvas (Ctrl+T)" onClick={() => void run("workspace.createCanvas")}>
           <PlusIcon size={15} />
         </button>

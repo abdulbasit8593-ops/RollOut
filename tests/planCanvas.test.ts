@@ -209,7 +209,7 @@ describe("FR-CMP-02: the canvas drawn from the plan (the builder)", () => {
 
     // the first drawing: a NEW canvas, drawn closed (the free canvas stays open), recorded in the plan
     const first = ok(await h.call("plan.buildCanvas", { planId: plan.id, section: "H1" })) as { canvases: { section: string; canvasId: string; nodes: number; edges: number; created: boolean; redrawn: boolean; name: string }[] };
-    expect(first.canvases).toEqual([{ section: "H1", name: "Test ad · Hook 1 (plan)", canvasId: expect.any(String), nodes: 6, edges: 1, created: true, redrawn: true }]);
+    expect(first.canvases).toEqual([{ section: "H1", name: "Hook 1", canvasId: expect.any(String), nodes: 6, edges: 1, created: true, redrawn: true }]);
     const canvasId = first.canvases[0].canvasId;
     expect(canvasStore.getState().id).toBe("free1");
     expect(((ok(await h.call("plan.get", { planId: plan.id })) as { plan: Plan }).plan.canvases)).toEqual({ H1: canvasId });

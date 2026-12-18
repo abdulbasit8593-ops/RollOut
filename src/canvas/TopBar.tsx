@@ -11,16 +11,23 @@ import { useApp } from "../state/appStore";
 import { useProjects } from "../projects/projectsStore";
 import { run } from "../commands/ui";
 import { listTabs, subscribeUi, type TabContribution } from "../kernel/registry/ui";
+import { FilmSlateIcon } from "@phosphor-icons/react/dist/csr/FilmSlate";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { resolveIcon } from "../sidebar/icons";
-
-const FolderOpen = resolveIcon("FolderOpen");
 
 function ProjectChip() {
   const project = useProjects((s) => (s.activeId ? s.projects[s.activeId] : undefined));
-  if (!project) return null;
+  if (!project) {
+    return (
+      <span className="topbar-brand with-glyph">
+        <FilmSlateIcon size={16} weight="fill" />
+        <span>RollOut</span>
+      </span>
+    );
+  }
   return (
-    <button className="project-chip ico-btn" title="Back to projects (autosaves)" onClick={() => void run("project.leave")}>
-      <FolderOpen size={13} weight="fill" />
+    <button className="project-chip ico-btn" title="All projects (autosaves)" onClick={() => void run("project.leave")}>
+      <SquaresFourIcon size={13} weight="fill" />
       <span className="ell">{project.name}</span>
     </button>
   );
@@ -38,6 +45,7 @@ function TabButton({ tab, active }: { tab: TabContribution; active: boolean }) {
 
 export function TopBar() {
   const view = useApp((s) => s.view);
+  const projectOpen = useProjects((s) => s.activeId !== null);
   const tabs = useSyncExternalStore(subscribeUi, listTabs, listTabs);
   const project = tabs.filter((t) => t.scope === "project");
   const global = tabs.filter((t) => t.scope === "global");
@@ -45,17 +53,23 @@ export function TopBar() {
   return (
     <div className="topbar">
       <ProjectChip />
-      <span className="view-switch">
-        {project.map((t) => (
-          <TabButton key={t.id} tab={t} active={view === t.id} />
-        ))}
-      </span>
-      <span className="grow" />
-      <span className="view-switch global">
-        {global.map((t) => (
-          <TabButton key={t.id} tab={t} active={view === t.id} />
-        ))}
-      </span>
+      {projectOpen ? (
+        <>
+          <span className="view-switch">
+            {project.map((t) => (
+              <TabButton key={t.id} tab={t} active={view === t.id} />
+            ))}
+          </span>
+          <span className="grow" />
+          <span className="view-switch global">
+            {global.map((t) => (
+              <TabButton key={t.id} tab={t} active={view === t.id} />
+            ))}
+          </span>
+        </>
+      ) : (
+        <span className="grow" />
+      )}
     </div>
   );
 }

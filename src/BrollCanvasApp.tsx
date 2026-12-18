@@ -101,6 +101,7 @@ export default function BrollCanvasApp({ storage }: BrollCanvasAppProps) {
   if (ready && !projectOpen) {
     return (
       <div className="app-shell">
+        <TopBar />
         <div className="shell-main gate-host">
           <ProjectGate />
         </div>

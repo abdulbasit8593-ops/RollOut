@@ -12,12 +12,26 @@
  */
 import { useEffect, useMemo } from "react";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
-import { run } from "../../commands/ui";
-import { useStudio } from "./store";
+import { hasCommand, run } from "../../commands/ui";
+import { canonicalPath } from "../../kernel/media/probeCache";
+import { useDocs } from "../../docs/docsStore";
+import { useProjects } from "../../projects/projectsStore";
+import { initStudio, loadSequences, useStudio } from "./store";
 import { useApp } from "../../state/appStore";
 import { manifest } from "./manifest";
 
 const TAB_ID = manifest.contributes.tabs![0].id;
+const seededKey = (projectId: string): string => `bcv:studio-fe-seeded:${projectId}`;
+
+function frameOfAspect(aspect: string | undefined): { width: number; height: number } {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[:x/]\s*(\d+(?:\.\d+)?)\s*$/.exec(aspect ?? "");
+  const w = m ? Number(m[1]) : 9;
+  const h = m ? Number(m[2]) : 16;
+  if (!(w > 0 && h > 0)) return { width: 1080, height: 1920 };
+  if (w < h) return { width: 1080, height: Math.max(16, Math.round((1080 * h) / w)) };
+  if (w > h) return { width: Math.max(16, Math.round((1080 * w) / h)), height: 1080 };
+  return { width: 1080, height: 1080 };
+}
 import { useCanvas } from "../../state/canvasStore";
 import { useStructureDerived } from "../../state/useCanvasIndex";
 import { MediaPane } from "./mediaPane/MediaPane";
@@ -60,6 +74,65 @@ export function StudioView() {
   const activeId = useTimeline((s) => s.activeId);
   const active = docs.find((d) => d.id === activeId) ?? null;
   const root = useStudioLayout((s) => s.root);
+
+  const activeProject = useProjects((s) => s.activeId);
+  const docsReady = useDocs((s) => s.ready);
+  const projectDocs = useDocs((s) => s.docs);
+
+  // If an already-imported project has a final edit and no Studio timeline yet, place it once automatically.
+  useEffect(() => {
+    if (!activeProject || !docsReady || !hasCommand("studio.createSequenceFromMedia")) return;
+    try {
+      if (typeof localStorage !== "undefined" && localStorage.getItem(seededKey(activeProject)) === "1") return;
+    } catch {
+      /* ignore storage errors */
+    }
+    const kit = Object.values(projectDocs).find((d) => d.projectId === activeProject && d.kit)?.kit;
+    if (!kit) return;
+    const fe = kit.finalEdit;
+    const cutPath = fe.cutExists && fe.cutAbsPath ? fe.cutAbsPath : fe.externalCutExists && fe.externalCut ? fe.externalCut : null;
+    const clips = cutPath
+      ? [
+          {
+            handle: { src: "file" as const, path: canonicalPath(cutPath.replace(/\\/g, "/")) },
+            kind: "video" as const,
+            label: "Final edit",
+            ...(fe.duration > 0 ? { durationSec: fe.duration } : {}),
+          },
+        ]
+      : !fe.notCompletedHere
+        ? fe.shots
+            .filter((s) => Boolean(s.videoAbsPath))
+            .map((s) => ({
+              handle: { src: "file" as const, path: canonicalPath(s.videoAbsPath!.replace(/\\/g, "/")) },
+              kind: "video" as const,
+              label: s.id,
+              ...(s.seconds > 0 ? { durationSec: s.seconds } : {}),
+            }))
+        : [];
+    if (clips.length === 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      await initStudio();
+      await loadSequences();
+      if (cancelled || useProjects.getState().activeId !== activeProject) return;
+      if (studioSequencesOf(useTimeline.getState().docs).length > 0) return;
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem(seededKey(activeProject), "1");
+      } catch {
+        /* ignore */
+      }
+      const { width, height } = frameOfAspect(kit.aspect);
+      const r = await run("studio.createSequenceFromMedia", { projectId: activeProject, name: "Final edit", width, height, clips, open: false });
+      if (r.ok && !cancelled && useProjects.getState().activeId === activeProject) {
+        useTimeline.getState().setActive((r.value as { sequenceId: string }).sequenceId);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject, docsReady, projectDocs]);
 
   // the first sequence opens itself; a deleted active one falls back
   useEffect(() => {

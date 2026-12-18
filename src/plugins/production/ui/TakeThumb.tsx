@@ -26,12 +26,12 @@ import type { PartKind, Take } from "../../../kernel/protocol/harness";
 import { hasPicture, PART_LABEL, type TakeCell } from "./derive";
 import { select } from "./storyboardStore";
 
-export const THUMB_H = 72;
+export const THUMB_H = 372;
 
-/** the thumbnail's width: the take's own shape when known, else the plan's format, kept between 40 and 128 px */
+/** the thumbnail's width: the take's own shape when known, else the plan's format, kept between 120 and 560 px */
 export function thumbWidth(take: Take, aspect: number): number {
   const ar = take.width && take.height ? take.width / take.height : aspect;
-  return Math.round(Math.min(128, Math.max(40, THUMB_H * ar)));
+  return Math.round(Math.min(560, Math.max(120, THUMB_H * ar)));
 }
 
 /** a poster its maker stored for the take (kept in the take's settings), when there is one */

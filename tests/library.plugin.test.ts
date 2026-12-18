@@ -239,4 +239,35 @@ describe("library.sendNodeToLibrary reads readiness as a FACT (the status standa
     const note = await bus.dispatch("library.sendNodeToLibrary", { nodeId: "note" });
     expect(!note.ok && note.error.code).toBe("UNSUPPORTED_NODE");
   });
+
+  it("removeRoot deletes orphaned items (including blob-backed) from IndexedDB so they never reappear", async () => {
+    const { loadLibrary, saveItems, saveRoot } = await import("../src/plugins/library/libraryStorage");
+    const root = { id: "r_del", kind: "fs" as const, path: "C:/tmp_del", name: "tmp_del", addedAt: 1 };
+    const keep = { id: "r_keep", kind: "fs" as const, path: "C:/tmp_keep", name: "tmp_keep", addedAt: 1 };
+    const itOnly = seed("br_del_only", { locations: [{ rootId: "r_del", relPath: "a.mp4" }] });
+    const itBlob = seed("br_del_blob", { mediaBlobKey: "blob:del", locations: [{ rootId: "r_del", relPath: "b.mp4" }] });
+    const itBoth = seed("br_del_both", { locations: [{ rootId: "r_del", relPath: "c.mp4" }, { rootId: "r_keep", relPath: "c.mp4" }] });
+    await saveRoot(root);
+    await saveRoot(keep);
+    await saveItems([itOnly, itBlob, itBoth]);
+    useLibrary.setState({
+      ready: true,
+      roots: [root, keep],
+      items: { br_del_only: itOnly, br_del_blob: itBlob, br_del_both: itBoth },
+      selectedId: "br_del_only",
+      editingId: "br_del_blob",
+    });
+
+    await useLibrary.getState().removeRoot("r_del");
+    const st = useLibrary.getState();
+    expect(Object.keys(st.items)).toEqual(["br_del_both"]);
+    expect(st.items.br_del_both.locations.map((l) => l.rootId)).toEqual(["r_keep"]);
+    expect(st.selectedId).toBeNull();
+    expect(st.editingId).toBeNull();
+
+    const persisted = await loadLibrary();
+    expect(persisted.roots.some((r) => r.id === "r_del")).toBe(false);
+    expect(persisted.items.some((i) => i.id === "br_del_only" || i.id === "br_del_blob")).toBe(false);
+    expect(persisted.items.find((i) => i.id === "br_del_both")?.locations.map((l) => l.rootId)).toEqual(["r_keep"]);
+  });
 });

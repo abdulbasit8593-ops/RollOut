@@ -35,7 +35,8 @@ import { useNodeContent, useStructureDerived } from "../../../state/useCanvasInd
 import { formatDuration } from "../../../utils/format";
 import type { PoolEntry } from "../../../kernel/media/pool";
 import { libraryEntriesOf, useStudio } from "../store";
-import { useLibraryAccess } from "../../../state/libraryAccess";
+import { useLibraryAccess, visibleLibraryItems } from "../../../state/libraryAccess";
+import { useProjects } from "../../../projects/projectsStore";
 import { poolDropSink } from "../timeline/poolDrag";
 import { startPointerDrag } from "../pointerDrag";
 import { MEDIA_TABS, defaultSideOf, filterPool, isGroup, type MediaSort, type MediaTabId } from "./model";
@@ -160,10 +161,16 @@ function PoolBody({ only, library }: { only?: "audio" | "video"; library?: boole
   // the Library through the seam (the plugin fills it; an empty store while it is off): every item with bytes, as a pool entry
   const access = useLibraryAccess();
   const libItems = access.store((s) => s.items);
+  const libRoots = access.store((s) => s.roots);
+  const activeProject = useProjects((s) => s.activeId);
   useEffect(() => {
     if (library && access.present) void access.store.getState().init();
   }, [library, access]);
-  const libEntries = useMemo(() => (library ? libraryEntriesOf(libItems, access.itemHandle) : []), [library, libItems, access]);
+  const libEntries = useMemo(() => {
+    if (!library) return [];
+    const scoped = Object.fromEntries(visibleLibraryItems(libItems, libRoots, activeProject).map((it) => [it.id, it]));
+    return libraryEntriesOf(scoped, access.itemHandle);
+  }, [library, libItems, libRoots, activeProject, access]);
   const all = library ? libEntries : poolAll;
   // 2026-09-18: the sequences made on the canvas (sequence cards) sit FIRST in the Media grid, as the user expects to find them
   const allDocs = useTimeline((s) => s.docs);

@@ -247,6 +247,17 @@ export async function insertDoc(doc: TimelineDoc): Promise<void> {
   useTimeline.setState((s) => ({ docs: [...s.docs, doc], activeId: doc.id, selection: [] }));
 }
 
+/** Persist a timeline for any project; updates the live store only when that project is currently open. */
+export async function insertDocForProject(doc: TimelineDoc): Promise<void> {
+  await persist(doc);
+  if (useProjects.getState().activeId === doc.projectId) {
+    useTimeline.setState((s) => ({
+      docs: s.docs.some((d) => d.id === doc.id) ? s.docs : [...s.docs, doc],
+      activeId: s.activeId ?? doc.id,
+    }));
+  }
+}
+
 export async function deleteDoc(id: string): Promise<void> {
   const doc = docOf(id);
   if (!doc.origin?.preview && !doc.sub) await (await getStudioDb()).delete("sequences", id);

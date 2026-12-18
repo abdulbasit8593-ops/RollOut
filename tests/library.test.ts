@@ -16,6 +16,8 @@ import {
   toManifest,
   upsertExternalItem,
   facetsOfCard,
+  visibleLibraryItems,
+  visibleLibraryRoots,
 } from "../src/plugins/library/libraryCore";
 import { EMPTY_FILTERS, type LibraryItem } from "../src/plugins/library/types";
 
@@ -193,5 +195,49 @@ describe("canvas-sent clips (upsertExternalItem)", () => {
     const r = upsertExternalItem(items, "canvasRoot", { hash: HASH_A, size: 500, name: "dup", relKey: "gen/x" }, 2000);
     expect(Object.values(r.items)).toHaveLength(1);
     expect(r.items[r.id].locations).toHaveLength(2);
+  });
+});
+
+describe("project scoping & ghost isolation (visibleLibraryRoots / visibleLibraryItems)", () => {
+  const roots = [
+    { id: "fs1", kind: "fs" as const, path: "C:/broll", name: "broll", addedAt: 0 },
+    { id: "cA", kind: "canvas" as const, path: "canvas://ca", name: "Canvas A", addedAt: 0, projectId: "projA" },
+    { id: "cB", kind: "canvas" as const, path: "canvas://cb", name: "Canvas B", addedAt: 0, projectId: "projB" },
+    { id: "cLegacy", kind: "canvas" as const, path: "canvas://cl", name: "Legacy Canvas", addedAt: 0 },
+  ];
+  const mk = (id: string, rootIds: string[], mediaBlobKey?: string): LibraryItem => ({
+    id,
+    hash: id,
+    size: 1,
+    locations: rootIds.map((rootId) => ({ rootId, relPath: `${id}.mp4` })),
+    mediaBlobKey,
+    name: id,
+    description: "",
+    categories: [],
+    tags: [],
+    stars: 0,
+    color: null,
+    addedAt: 0,
+    updatedAt: 0,
+  });
+  const items = [
+    mk("disk", ["fs1"]),
+    mk("onlyA", ["cA"], "blob:a"),
+    mk("onlyB", ["cB"], "blob:b"),
+    mk("legacy", ["cLegacy"], "blob:l"),
+    mk("orphan", [], "blob:ghost"),
+    mk("deadRoot", ["removed_root"]),
+    mk("shared", ["fs1", "cB"]),
+  ];
+
+  it("excludes other projects' canvas roots, unstamped legacy canvas roots, and orphaned/removed-root items", () => {
+    expect(visibleLibraryRoots(roots, "projA").map((r) => r.id)).toEqual(["fs1", "cA"]);
+    expect(visibleLibraryItems(items, roots, "projA").map((i) => i.id)).toEqual(["disk", "onlyA", "shared"]);
+    expect(visibleLibraryItems(items, roots, "projB").map((i) => i.id)).toEqual(["disk", "onlyB", "shared"]);
+    expect(visibleLibraryItems(items, roots, null).map((i) => i.id)).toEqual(["disk", "shared"]);
+  });
+
+  it("returns zero items when all directories and canvas roots are removed", () => {
+    expect(visibleLibraryItems(items, [], "projA")).toEqual([]);
   });
 });

@@ -34,7 +34,8 @@ import { FilmStrip } from "@phosphor-icons/react/dist/csr/FilmStrip";
 import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
 import { SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { Waveform } from "@phosphor-icons/react/dist/csr/Waveform";
-import { useFacets, useFilteredItems, useLibrary } from "./libraryStore";
+import { useFacets, useFilteredItems, useLibrary, useVisibleItems } from "./libraryStore";
+import { visibleLibraryItems, visibleLibraryRoots } from "./libraryCore";
 import { dispatch } from "../../kernel/commands/bus";
 import { itemSrc } from "./libraryFs";
 import { getPosterUrl } from "../../media/posterUrls";
@@ -83,8 +84,10 @@ function Sidebar() {
   const scanning = useLibrary((s) => s.scanning);
   const s = useLibrary.getState;
 
+  const visibleRoots = useMemo(() => visibleLibraryRoots(roots, activeProject), [roots, activeProject]);
+  const scopedItems = useMemo(() => visibleLibraryItems(items, roots, activeProject), [items, roots, activeProject]);
   const countFor = (rootId: string | null) =>
-    Object.values(items).filter((it) =>
+    scopedItems.filter((it) =>
       rootId === null ? !it.missing : it.locations.some((l) => l.rootId === rootId),
     ).length;
 
@@ -116,9 +119,7 @@ function Sidebar() {
         <span className="grow">All directories</span>
         <em>{countFor(null)}</em>
       </button>
-      {roots
-        .filter((r) => r.kind !== "canvas" || !r.projectId || r.projectId === activeProject)
-        .map((root) => (
+      {visibleRoots.map((root) => (
         <div key={root.id} className={`lib-root-row ${filters.rootId === root.id ? "on" : ""}`}>
           <button className="lib-root-main" title={root.path} onClick={() => s().setFilters({ rootId: root.id })}>
             <span className="grow ell">{root.name}</span>
@@ -138,7 +139,7 @@ function Sidebar() {
           {!embed && (
           <button
             className="lib-mini danger"
-            title="Remove (files stay on disk; metadata is kept)"
+            title="Remove from library (files stay on disk)"
             onClick={() => void s().removeRoot(root.id)}
           >
             <Trash2 size={12} />
@@ -181,9 +182,9 @@ function Sidebar() {
 function EmbedHead() {
   const filters = useLibrary((s) => s.filters);
   const setFilters = useLibrary((s) => s.setFilters);
-  const items = useLibrary((s) => s.items);
+  const items = useVisibleItems();
   const { tags, categories } = useFacets();
-  const names = useMemo(() => [...new Set(Object.values(items).map((i) => i.name))].sort(), [items]);
+  const names = useMemo(() => [...new Set(items.map((i) => i.name))].sort(), [items]);
   const token = filters.query.split(/\s+/).pop() ?? "";
   const suggestions = token.startsWith("@") ? categories : token.startsWith("#") ? tags : names;
   const kind = (k: "video" | "image" | "audio") => setFilters({ mediaKind: filters.mediaKind === k ? "all" : k });
@@ -230,12 +231,12 @@ function Toolbar({ search = true }: { search?: boolean } = {}) {
   const clearFilters = useLibrary((s) => s.clearFilters);
   const exporting = useLibrary((s) => s.exporting);
   const bucketIds = useLibrary((s) => s.bucketIds);
-  const items = useLibrary((s) => s.items);
+  const items = useVisibleItems();
   const { tags, categories } = useFacets();
 
   // Suggestions follow the token being typed: @→categories, #→tags, else names.
   const names = useMemo(
-    () => [...new Set(Object.values(items).map((i) => i.name))].sort(),
+    () => [...new Set(items.map((i) => i.name))].sort(),
     [items],
   );
   const token = filters.query.split(/\s+/).pop() ?? "";

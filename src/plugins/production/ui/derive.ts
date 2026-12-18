@@ -67,10 +67,10 @@ export interface Selection {
   takeId?: string;
 }
 
-/** a slot kind whose rows are tall (196 px: two lines of 72 px takes) or short (150 px: one) */
-export const ROW_HEIGHT = { timed: 196, untimed: 150 } as const;
+/** a slot kind's row height in the windowed list (+300 px taller for large, clear 372 px take previews) */
+export const ROW_HEIGHT = { timed: 496, untimed: 450 } as const;
 /** a group header's height in the windowed list */
-export const GROUP_HEIGHT = 30;
+export const GROUP_HEIGHT = 42;
 /** a group of kept media only (no part a person reviews) starts collapsed past this many slots */
 export const COLLAPSE_OVER = 50;
 /** the seconds of a timed slot that names none */
@@ -523,12 +523,10 @@ export function partWindow(p: PartRow, slotId: string, sel: Selection | null): {
   return thumbWindow(p.takes.length, i);
 }
 
-/** the elements a mounted SlotRow draws for this row and selection (`checksOn` = the verify plugin answers) */
-export function rowElementEstimate(row: SlotRow, sel: Selection | null, checksOn: boolean): number {
+/** the elements a mounted SlotRow draws for this row and selection (Built from lives in the sidebar; Checks column is hidden) */
+export function rowElementEstimate(row: SlotRow, sel: Selection | null, _checksOn: boolean): number {
   const T = ROW_TEMPLATE;
-  let n = T.head + T.cols + T.want;
-  n += T.refsBox + (row.refs.length === 0 ? T.empty : Math.min(row.refs.length, T.maxRefs) + (row.refs.length > T.maxRefs ? T.more : 0));
-  n += T.takesBox;
+  let n = T.head + T.cols + T.want + T.takesBox;
   for (const p of row.parts.slice(0, T.maxParts)) {
     n += T.partLine;
     if (p.takes.length === 0) {
@@ -540,10 +538,7 @@ export function rowElementEstimate(row: SlotRow, sel: Selection | null, checksOn
     if (p.takes.length > T.maxThumbs) n += T.pager;
   }
   if (row.parts.length > T.maxParts) n += T.more;
-  n += T.checksBox;
-  if (!checksOn) return n + T.empty;
-  const chips = chipsOf(row, sel).length;
-  return n + (chips === 0 ? T.empty : Math.min(chips, T.maxChips) + (chips > T.maxChips ? T.more : 0));
+  return n;
 }
 
 // ── selection ────────────────────────────────────────────────────────────

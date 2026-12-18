@@ -16,7 +16,7 @@ import { newId } from "../../kernel/protocol/ids";
 import { MIN_CLIP_SEC, clipDuration, mainTrack, type TimelineDoc } from "./timeline/model";
 import { addClip, createDoc, type ClipInput } from "./timeline/ops";
 import { manifest } from "./manifest";
-import { addToSequence, createCanvasSequence, createSequence, deleteSequence, duplicateSequence, ensureCanvasSequenceFor, initStudio, insertSequenceDoc, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, studioProjectId, useStudio } from "./store";
+import { addToSequence, createCanvasSequence, createSequence, deleteSequence, duplicateSequence, ensureCanvasSequenceFor, initStudio, insertSequenceDoc, insertSequenceDocForProject, listSequences, mainClips, moveClip, playSequence, removeClip, renameSequence, sequenceDuration, studioProjectId, useStudio } from "./store";
 import { canvasSequencesOf, useCanvasTimeline } from "./canvasSequences";
 import { nextSequenceName } from "./SequenceTabs";
 import { canvasStore } from "../../state/canvasStore";
@@ -24,6 +24,7 @@ import { MEDIA_SORTS, MEDIA_TAB_IDS, sideItemsOf, type MediaTabId } from "./medi
 import { exportFileName, exportPathFor, planExport } from "./timeline/exportPure";
 import { renderAudio, renderVideo } from "./timeline/exportRender";
 import { docOf, useTimeline } from "./timeline/store";
+import { useProjects } from "../../projects/projectsStore";
 import { isTauri } from "../../platform/platform";
 
 const ClipShape = z.object({
@@ -114,15 +115,27 @@ export function registerStudioCommands(ctx: PluginContext): void {
         name: z.string().min(1).max(200).describe("the timeline's name"),
         clips: z.array(MediaClipSchema).min(1).max(2000).describe("the clips, in play order"),
         open: z.boolean().optional().describe("make it the active timeline and show the Studio tab (default false)"),
+        projectId: z.string().optional().describe("target project id (for importing into a closed project); defaults to the open project"),
+        width: z.number().int().min(16).max(8192).optional().describe("sequence frame width in px"),
+        height: z.number().int().min(16).max(8192).optional().describe("sequence frame height in px"),
       }),
       result: z.object({ sequenceId: z.string().describe("the new timeline (studio.getTimeline reads it)"), clipIds: z.array(z.string()).describe("the new clips, in the order given") }),
       undo: "none",
-      availableWhen: "projectOpen",
+      availableWhen: "always",
       agentVisible: true,
     },
-    async ({ name, clips, open }) => {
+    async ({ name, clips, open, projectId, width, height }) => {
       await initStudio();
-      let doc = createDoc({ id: newId("seq"), projectId: studioProjectId(), name, now: Date.now() });
+      const targetProjectId = projectId ?? studioProjectId();
+      const isActive = useProjects.getState().activeId === targetProjectId;
+      let doc = createDoc({
+        id: newId("seq"),
+        projectId: targetProjectId,
+        name,
+        now: Date.now(),
+        ...(width !== undefined ? { width } : {}),
+        ...(height !== undefined ? { height } : {}),
+      });
       const main = mainTrack(doc)!;
       const sound = doc.tracks.find((t) => t.kind === "audio");
       const clipIds: string[] = [];
@@ -138,13 +151,17 @@ export function registerStudioCommands(ctx: PluginContext): void {
         doc = placed.doc;
         clipIds.push(placed.clipId);
       });
-      await insertSequenceDoc(doc);
-      if (open) {
-        // as studio.openSequence does: its tab comes back and it is the timeline being edited; then the Studio tab shows
-        useStudio.getState().openSeq(doc.id);
-        useTimeline.getState().setActive(doc.id);
-        const tab = manifest.contributes.tabs?.[0]?.id;
-        if (tab && ctx.commands.has("view.set")) void ctx.commands.dispatch("view.set", { view: tab }).catch(() => undefined);
+      if (isActive) {
+        await insertSequenceDoc(doc);
+        if (open) {
+          // as studio.openSequence does: its tab comes back and it is the timeline being edited; then the Studio tab shows
+          useStudio.getState().openSeq(doc.id);
+          useTimeline.getState().setActive(doc.id);
+          const tab = manifest.contributes.tabs?.[0]?.id;
+          if (tab && ctx.commands.has("view.set")) void ctx.commands.dispatch("view.set", { view: tab }).catch(() => undefined);
+        }
+      } else {
+        await insertSequenceDocForProject(doc);
       }
       return { sequenceId: doc.id, clipIds };
     },

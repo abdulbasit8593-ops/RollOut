@@ -43,6 +43,7 @@ import { SCHEMA_VERSION, type CanvasDoc, type CanvasMeta, type DroppedFile } fro
 import { migrateDoc } from "../storage/migrations";
 import { getRf } from "../canvas/rfInstance";
 import { useProjects, oldestProjectId } from "../projects/projectsStore";
+import { displayCanvasName } from "../projects/canvasLabel";
 import { useDocs } from "../docs/docsStore";
 import { term } from "../plugins/terminal/store";
 import { perf } from "../debug/perf";
@@ -102,10 +103,32 @@ function takeUnsaved(): Unsaved | null {
   return { doc, state: s };
 }
 
+/** Stamp a project's cover image once from a loaded/saved canvas if it has none yet (zero extra storage reads). */
+function maybeStampProjectCover(doc: CanvasDoc): void {
+  const pid = doc.projectId;
+  if (!pid) return;
+  const proj = useProjects.getState().projects[pid];
+  if (!proj || proj.coverPath || proj.coverPosterKey) return;
+  const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+  for (const n of doc.nodes) {
+    const d = n.data as { posterKey?: unknown; path?: unknown; kind?: unknown } | undefined;
+    if (!d) continue;
+    if (typeof d.posterKey === "string" && d.posterKey) {
+      useProjects.getState().setProjectCover(pid, { coverPosterKey: d.posterKey });
+      return;
+    }
+    if (d.kind === "image" && typeof d.path === "string" && IMAGE_EXT.test(d.path)) {
+      useProjects.getState().setProjectCover(pid, { coverPath: d.path });
+      return;
+    }
+  }
+}
+
 /** the IndexedDB put of a taken document (inside the lane); returns its duration */
 async function putDoc(doc: CanvasDoc): Promise<number> {
   const t0 = performance.now();
   await getStorage().saveCanvas(doc);
+  maybeStampProjectCover(doc);
   const ms = performance.now() - t0;
   perf.span("canvas.save (idb)", ms);
   perf.count("saves");
@@ -328,6 +351,19 @@ export async function initApp(): Promise<void> {
     const err = r.reason;
     term.error("boot", `a store failed to load — the app continues without it: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
   }
+  // Open the most recently used project automatically at startup so the projects page doesn't block launch.
+  if (useProjects.getState().activeId === null) {
+    const latest = Object.values(useProjects.getState().projects).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || b.createdAt - a.createdAt)[0];
+    if (latest) {
+      try {
+        useProjects.getState().openProject(latest.id);
+        await enterProject(latest.id);
+      } catch (err) {
+        useProjects.getState().closeProject();
+        term.warn("boot", `could not auto-open "${latest.name}": ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
   term.info("boot", `app ready in ${Math.round(performance.now() - t0)} ms (no media read at boot)`);
   useApp.getState().setReady(true);
 }
@@ -387,7 +423,9 @@ function afterFrames(n: number, fn: () => void): void {
 async function openCanvas(id: string): Promise<void> {
   const t0 = performance.now();
   // 2026-09-20: a loading screen over the canvas until two frames after the new cards are mounted (opening a populated canvas is one long task)
-  useApp.getState().setCanvasOpening(useApp.getState().canvases.find((c) => c.id === id)?.name ?? "canvas");
+  const openingRaw = useApp.getState().canvases.find((c) => c.id === id)?.name ?? "canvas";
+  const activeProj = useProjects.getState().activeId;
+  useApp.getState().setCanvasOpening(displayCanvasName(openingRaw, activeProj ? useProjects.getState().projects[activeProj]?.name : null));
   try {
     await openCanvasInner(id);
   } finally {
@@ -436,6 +474,7 @@ async function openCanvasInner(id: string): Promise<void> {
     return { doc: d, index, metas };
   });
   getRf()?.setViewport(doc.viewport); // 6: restore where the user left off
+  maybeStampProjectCover(doc);
   const nextIndex: WorkspaceIndex = { ...index, activeId: doc.id };
   void storage.setIndex(nextIndex).catch((err) => term.warn("storage", `could not remember the active canvas: ${err instanceof Error ? err.message : String(err)}`)); // 7
   // 8: metas only — a canvas created / imported / duplicated just before this open was saved first, so it is listed

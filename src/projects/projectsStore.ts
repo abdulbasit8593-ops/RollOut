@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import { openDB, type IDBPDatabase } from "idb";
 import { onCanvasLane } from "../state/canvasLane";
+import { libraryAccess } from "../state/libraryAccess";
 import { getStorage } from "../storage/storage";
 import { newId } from "../utils/ids";
 import { log } from "../plugins/terminal/store";
@@ -46,6 +47,9 @@ interface ProjectsState {
   openProject: (id: string) => void;
   closeProject: () => void;
   renameProject: (id: string, name: string) => void;
+  setProjectCover: (id: string, cover: { coverPath?: string; coverPosterKey?: string }) => void;
+  /** Lazily inspect stored canvases inside the canvas lane to populate cover thumbnails for older projects without one. */
+  resolveProjectCovers: (projectIds: readonly string[]) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
 }
 
@@ -139,6 +143,48 @@ export const useProjects = create<ProjectsState>((set, get) => {
       persist(id);
     },
 
+    setProjectCover: (id, cover) => {
+      const p = get().projects[id];
+      if (!p) return;
+      if (p.coverPath === cover.coverPath && p.coverPosterKey === cover.coverPosterKey) return;
+      const next: Project = { ...p };
+      if (cover.coverPath !== undefined) next.coverPath = cover.coverPath || undefined;
+      if (cover.coverPosterKey !== undefined) next.coverPosterKey = cover.coverPosterKey || undefined;
+      set((s) => ({ projects: { ...s.projects, [id]: next } }));
+      persist(id);
+    },
+
+    resolveProjectCovers: async (projectIds) => {
+      if (projectIds.length === 0) return;
+      const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+      const storage = getStorage();
+      const metas = await storage.listCanvases();
+      for (const pid of projectIds) {
+        const cur = get().projects[pid];
+        if (!cur || cur.coverPath || cur.coverPosterKey) continue;
+        const mine = metas.filter((m) => m.projectId === pid).slice(0, 3);
+        let found: { coverPath?: string; coverPosterKey?: string } | null = null;
+        for (const m of mine) {
+          const doc = await onCanvasLane(() => storage.loadCanvas(m.id));
+          if (!doc) continue;
+          for (const n of doc.nodes) {
+            const d = n.data as { posterKey?: unknown; path?: unknown; kind?: unknown } | undefined;
+            if (!d) continue;
+            if (typeof d.posterKey === "string" && d.posterKey) {
+              found = { coverPosterKey: d.posterKey };
+              break;
+            }
+            if (d.kind === "image" && typeof d.path === "string" && IMAGE_EXT.test(d.path)) {
+              found = { coverPath: d.path };
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (found) get().setProjectCover(pid, found);
+      }
+    },
+
     deleteProject: async (id) => {
       const p = get().projects[id];
       if (!p) return;
@@ -166,6 +212,16 @@ export const useProjects = create<ProjectsState>((set, get) => {
         await deleteSequencesForProject(id);
       } catch {
         /* the studio db may not exist yet */
+      }
+      // …and its virtual canvas roots in the Library (through the seam — core never imports the plugin)
+      try {
+        const lib = libraryAccess();
+        if (lib.present) {
+          await lib.store.getState().init();
+          await lib.store.getState().purgeProjectRoots?.(id);
+        }
+      } catch {
+        /* library db may not exist yet */
       }
       await getDb().then((d) => d.delete("projects", id));
       set((s) => {
