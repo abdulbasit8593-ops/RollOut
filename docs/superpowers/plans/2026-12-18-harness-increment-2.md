@@ -10,7 +10,7 @@
 
 **Tech stack:** TypeScript 5.9, React 19, zod 4, zustand 5, Vitest 4 (node env, `fake-indexeddb` per file), Tauri 2 (plugin-fs, plugin-dialog; Rust gateway in `src-tauri/src/gateway.rs`), Python 3.14 worker with PyAV 18.1, numpy 2.5, torch/torchaudio (cu130), onnx-asr 0.12 (Silero VAD), faster-whisper — and NO scipy, Pillow, OpenCV or ffmpeg binary.
 
-**Spec:** the owner's plan `docs/fyp/PLAN.md` (Parts 7.3, 7.4, 7.6, 7.7, 7.8, 7.9, 7.10, 7.11, 7.12, 9.2–9.5, 11.3, 12) and the requirement list of the SRS v1.1 (`docs/fyp/papers/SRS.md`, the rows marked OH and FD). Both are UNTRACKED files of the main working tree and are not in your worktree: every requirement this plan implements is quoted below, word for word, in the task that implements it. Read more context from the main tree by absolute path (`C:\Users\Nimra\Desktop\B Roll Software\New folder\docs\fyp\...`) — read only; never copy them into the repo. Chapter 19 of `docs/architecture/` describes the harness as increment 1 built it — read it first.
+**Spec:** the external project specification (Parts 7.3, 7.4, 7.6, 7.7, 7.8, 7.9, 7.10, 7.11, 7.12, 9.2–9.5, 11.3, 12) and requirement list v1.1. Both are kept outside version control: every requirement this plan implements is quoted below, word for word, in the task that implements it. Chapter 19 of `docs/architecture/` describes the harness as increment 1 built it — read it first.
 
 ---
 
@@ -576,7 +576,7 @@ The controller merges each wave into `harness-increment-2` and runs `npm run che
 
 **Files:**
 - Create: `scripts/perf/grade-fps.mjs` — in the style of `scripts/perf/canvas-bench.mjs` (Node + CDP, its own ports, a throwaway Edge profile, never 5173): open the app in the bench build, put a graded clip in the Inspector, play it for 10 s, read frame times from the page (`requestVideoFrameCallback` presented frames + the HUD's frame graph), write `scripts/perf/out/grade-fps-<date>.json` with the median fps, the 5th-percentile fps and the screen's refresh rate; a `--assert` mode passes when the median ≥ 0.95 × the refresh rate. Run it three times and keep the files.
-- Create: `tests/experiments/e1-checks.test.ts` — env-gated (`BCV_E1=1`, skipped otherwise, like the real-kit tests): takes N clips from `D:\Studio\Projects\elwk41` (READ-ONLY: copies go to a temp folder), seeds faults with the worker's `seedFault` kind (spawning `src-tauri/python/worker/broll_worker.py` directly with the venv's python), runs the four checks' decision functions over the worker's measurements of the clean and the seeded copies, and writes `docs/fyp/evidence/e1-results.json` (per check × fault kind: caught, missed, false alarms, cannot tell; the clip count; the date). Write it into the MAIN tree's `docs/fyp/evidence/` by absolute path (that folder is untracked on purpose; do not add it to git).
+- Create: `tests/experiments/e1-checks.test.ts` — env-gated (`BCV_E1=1`, skipped otherwise, like the real-kit tests): takes N clips from `D:\Studio\Projects\elwk41` (READ-ONLY: copies go to a temp folder), seeds faults with the worker's `seedFault` kind (spawning `src-tauri/python/worker/broll_worker.py` directly with the venv's python), runs the four checks' decision functions over the worker's measurements of the clean and the seeded copies, and writes the JSON result file to `BCV_E1_OUT` (or a local untracked path when set).
 - Docs: `docs/architecture/16-shortcuts-tests-and-styling.md` (the grade bench and the experiment test), chapter 02 if it lists the perf scripts; Decisions rows.
 
 **Tests (titles):** `E1: the checks are measured on seeded faults of real clips` (env-gated). No unit test for the bench script.
@@ -590,5 +590,5 @@ The controller merges each wave into `harness-increment-2` and runs `npm run che
 - [ ] `CLAUDE.md` (an "After the harness increment 2" paragraph with the new invariants: sessions and roles at the agent door, one error shape, the project named on every change, every command declares a risk, the ledger only grows and an intent is written before a paid request leaves, a fact needs evidence to drive a check, picture checks' eyes are an agent's and the arithmetic is the app's, a maker does not check its own take, a text note never re-generates, a revision proves nothing outside its range moved), `CHANGELOG.md`, `docs/architecture/00-start-here.md`, `01-the-big-picture.md`, `18-glossary.md`, `docs/handbook/index.md`.
 - [ ] Final gates: `npm run check`, `npm run build`, `cargo check && cargo clippy -- -D warnings && cargo test`, `selftest_kinds.py`, the click smoke `node scripts/perf/smoke.mjs`.
 - [ ] The final whole-branch review (most capable model), one fix wave, a scoped re-review.
-- [ ] Papers v1.2 (SRS, SDS, slides — v1.0 and v1.1 kept untouched; `docs/fyp/evidence/regen.py` re-run).
+- [ ] Specification and design docs refreshed (kept outside version control).
 - [ ] Report to the owner with a click-list and the decisions only the owner can make.

@@ -8,7 +8,7 @@
 
 **Tech stack:** TypeScript 5.9, React 19, zod 4, zustand 5, Vitest 4 (node env, `fake-indexeddb` per file), Tauri 2 (plugin-fs, plugin-dialog), Python 3.14 worker with PyAV 18 + numpy (no Pillow, no OpenCV, no ffmpeg binary).
 
-**Spec:** the owner's plan `docs/fyp/PLAN.md` (Parts 7, 9, 11.2) and the requirement list of the SRS v1.0 (`docs/fyp/papers/SRS.md`). Both are UNTRACKED files of the main working tree and are not in your worktree: every requirement this plan implements is quoted below, word for word, in the task that implements it. If you need more context, read them from the main tree by absolute path (`C:\Users\Nimra\Desktop\B Roll Software\New folder\docs\fyp\...`) — read only; never copy them into the repo.
+**Spec:** the external project specification (Parts 7, 9, 11.2) and requirement list v1.0. Both are kept outside version control: every requirement this plan implements is quoted below, word for word, in the task that implements it.
 
 ---
 

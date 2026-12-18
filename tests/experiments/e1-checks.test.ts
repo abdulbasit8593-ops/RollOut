@@ -13,8 +13,7 @@
  * a script that differs from what it says).
  *
  * Skipped unless BCV_E1=1. The worker is spawned directly with the venv's python (BCV_E1_PYTHON overrides it).
- * The result file goes to docs/fyp/evidence/e1-results.json of the MAIN working tree (untracked on purpose;
- * BCV_E1_OUT overrides the path).
+ * Pass BCV_E1_KIT to point at a kit folder and BCV_E1_OUT to write the JSON result file (otherwise saved in the temp dir).
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,9 +31,8 @@ import type { CheckSubject } from "../../src/kernel/protocol/harness";
 const proc = (globalThis as unknown as { process: { env: Record<string, string | undefined>; stdout: { write(s: string): void } } }).process;
 const ON = proc.env.BCV_E1 === "1";
 const KIT = proc.env.BCV_E1_KIT ?? "D:/Studio/Projects/elwk41";
-const MAIN = "C:/Users/Nimra/Desktop/B Roll Software/New folder";
-const PY = proc.env.BCV_E1_PYTHON ?? `${MAIN}/src-tauri/python/.venv/Scripts/python.exe`;
-const OUT = proc.env.BCV_E1_OUT ?? `${MAIN}/docs/fyp/evidence/e1-results.json`;
+const PY = proc.env.BCV_E1_PYTHON ?? resolve("src-tauri/python/.venv/Scripts/python.exe");
+const OUT = proc.env.BCV_E1_OUT ?? join(tmpdir(), "rollout-e1-results.json");
 const N_BROLL = Number(proc.env.BCV_E1_BROLL ?? 8);
 const N_LINE = Number(proc.env.BCV_E1_LINES ?? 6);
 const WORKER = resolve("src-tauri/python/worker/broll_worker.py");

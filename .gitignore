@@ -8,3 +8,7 @@ src-tauri/python/.venv
 __pycache__
 # agent worktrees (throwaway prototypes; never committed)
 .claude/worktrees/
+.claude/workflows/
+# local/private academic docs and archived doc zips
+docs/fyp/
+docs/**/*.zip
