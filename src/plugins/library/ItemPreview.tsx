@@ -48,7 +48,8 @@ const zoomLabel = (z: number) => (z >= 10 ? `${Math.round(z)}×` : `${Number(z.t
 
 /** the item as MediaView sees it: an asset-like node whose media is the item's, trim + speed = the item's edit */
 function nodeLikeOf(item: LibraryItem, src: string | null, isVideo: boolean) {
-  const media = item.mediaBlobKey ? { blobKey: item.mediaBlobKey } : src ? { path: src, ephemeral: true } : {};
+  // useItemSrc already prefers the resolved blob URL and falls back to the disk file if the blob is missing/pending
+  const media = src ? { path: src, ephemeral: true } : item.mediaBlobKey ? { blobKey: item.mediaBlobKey } : {};
   return {
     id: item.id,
     type: "asset",

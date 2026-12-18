@@ -53,7 +53,14 @@ async function defaultFs(): Promise<KitFs> {
   }
 }
 
-const norm = (p: string): string => p.replace(/\\/g, "/").replace(/\/+$/, "");
+const norm = (p: string): string => {
+  const trimmed = p.trim();
+  const unquoted =
+    trimmed.length >= 2 && ((trimmed[0] === '"' && trimmed[trimmed.length - 1] === '"') || (trimmed[0] === "'" && trimmed[trimmed.length - 1] === "'"))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+  return unquoted.replace(/\\/g, "/").replace(/\/+$/, "");
+};
 
 async function readJson(reader: KitFs, fullPath: string, hint: string): Promise<unknown> {
   let text: string;
@@ -132,8 +139,29 @@ export async function readAnyKit(root: string, fs?: KitFs): Promise<AnyKit> {
     return { format: "rollout-kit/1", path: kitFolder || base, kit: parsed.data };
   }
 
-  const files = await readKit(base, reader);
-  return { format: "project/1", path: base, files };
+  if (await reader.exists(`${base}/project.json`)) {
+    const files = await readKit(base, reader);
+    return { format: "project/1", path: base, files };
+  }
+
+  if (await reader.exists(`${base}/rollout_index.json`)) {
+    throw new KernelError(
+      "NOT_FOUND",
+      `The folder ${base} is a kits index folder (contains rollout_index.json), not a single kit.`,
+      'Switch to "All kits folder" to import multiple kits, or pick a single kit subfolder inside it.',
+    );
+  }
+
+  const hasKitPy = await reader.exists(`${base}/kit.py`);
+  throw new KernelError(
+    "NOT_FOUND",
+    hasKitPy
+      ? `The kit folder ${base} has not been exported yet (no rollout_kit.json found).`
+      : `The folder ${base} has no rollout_kit.json (or project.json).`,
+    hasKitPy
+      ? "Run the kit exporter to generate rollout_kit.json, or choose an already-exported kit folder."
+      : "Choose an exported kit folder containing rollout_kit.json, or a legacy project/1 folder containing project.json and media.json.",
+  );
 }
 
 /** Read a `kits/` index (`rollout_index.json`), or scan immediate subdirectories for `rollout_kit.json`. */

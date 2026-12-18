@@ -29,6 +29,7 @@ import {
 } from "../../../kernel/protocol/harness";
 import type { ProjectCategory } from "../../../projects/types";
 import { MODEL_DURATIONS, type BrollMark, type DocGroup, type DocLine, type DocModel, type KitDocumentData, type MasterPrompt } from "../../../docs/types";
+import { mediaCard } from "../canvas/build";
 import { latestPlaybook } from "../playbooks";
 import { sentencesOf } from "../script";
 import type { RollOutKit } from "./rolloutKitTypes";
@@ -286,14 +287,7 @@ function buildOverviewNodes(kit: RollOutKit, planId: string): Node[] {
         createNode(
           "asset",
           { x: col * 240, y: y + row * 380 },
-          {
-            kind: e.kind,
-            name: e.label,
-            path: e.path,
-            planId,
-            kitSlug: kit.slug,
-            ...(e.note ? { note: e.note } : {}),
-          },
+          mediaCard(e.label, e.kind, { path: e.path }, { planId, kitSlug: kit.slug, ...(e.note ? { note: e.note } : {}) }),
           { id: `kit-ov-a-${idx++}` },
         ),
       );

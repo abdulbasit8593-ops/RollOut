@@ -35,6 +35,7 @@ import { useApp } from "../../state/appStore";
 import { useMediaUrl } from "../useMediaUrl";
 import { useVideoSlot } from "../useVideoSlot";
 import { clocks } from "../../kernel/media/playClock";
+import { term } from "../../plugins/terminal/store";
 import { attachPlaybackLoop } from "../playbackLoop";
 import { cardHover } from "./cardHover";
 import { CardPictureView, useCardPicture } from "./CardPicture";
@@ -75,13 +76,45 @@ function LiveVideo({ sourceId, src, poster, surface }: { sourceId: string; src: 
     const v = ref.current;
     if (!v) return;
     let alive = true;
+    let shown = false;
+    delete v.dataset.shown;
+    v.muted = true;
     const reveal = () => {
-      if (alive) v.dataset.shown = "";
+      if (!alive || shown) return;
+      shown = true;
+      v.dataset.shown = "";
+    };
+    const revealIfReady = () => {
+      if (v.readyState >= 2) reveal();
+    };
+    const tryPlay = () => {
+      if (!alive || !v.paused) return;
+      v.muted = true;
+      try {
+        void Promise.resolve(v.play()).catch((err: unknown) => {
+          if (!alive || (err instanceof DOMException && err.name === "AbortError")) return;
+          term.warn("media", `hover video play blocked on ${surface}: ${err instanceof Error ? err.message : String(err)}`);
+        });
+      } catch (err) {
+        term.warn("media", `hover video play failed on ${surface}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+    const onError = () => {
+      const code = v.error?.code ?? 0;
+      const msg = v.error?.message || `MediaError ${code}`;
+      term.warn("media", `hover video failed to load on ${surface} (code ${code}): ${msg}`, src);
     };
     const rv = v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number; cancelVideoFrameCallback?: (h: number) => void };
     let handle: number | null = null;
     if (typeof rv.requestVideoFrameCallback === "function") handle = rv.requestVideoFrameCallback(reveal);
-    else v.addEventListener("playing", reveal, { once: true });
+    // Keep playing/timeupdate fallbacks alongside rVFC so a video never stays hidden at opacity 0 if rVFC is skipped
+    v.addEventListener("playing", revealIfReady);
+    v.addEventListener("timeupdate", revealIfReady);
+    v.addEventListener("loadeddata", tryPlay, { once: true });
+    v.addEventListener("canplay", tryPlay, { once: true });
+    v.addEventListener("error", onError);
+    if (v.readyState >= 2 && !v.paused) reveal();
+    else tryPlay();
     // the hover clock: this card's source seconds while it plays (rVFC-paced, only between play and pause)
     const driver = clocks.hover.drive(`card:${surface}`, sourceId);
     const detach = attachPlaybackLoop(v, {
@@ -94,7 +127,11 @@ function LiveVideo({ sourceId, src, poster, surface }: { sourceId: string; src: 
     return () => {
       alive = false;
       if (handle !== null) rv.cancelVideoFrameCallback?.(handle);
-      v.removeEventListener("playing", reveal);
+      v.removeEventListener("playing", revealIfReady);
+      v.removeEventListener("timeupdate", revealIfReady);
+      v.removeEventListener("loadeddata", tryPlay);
+      v.removeEventListener("canplay", tryPlay);
+      v.removeEventListener("error", onError);
       detach();
       driver.release();
     };
@@ -154,7 +191,7 @@ function CardMediaPicture(p: CardMediaProps & { surface: CardVideoSurface }) {
   return (
     <div className={`card-media${p.className ? ` ${p.className}` : ""}`} data-kind={s.kind ?? undefined} {...handlers}>
       <CardPictureView model={pic} avgColor={s.avgColor} fit={s.fit} />
-      {mounted && clipUrl && <LiveVideo sourceId={owner} src={clipUrl} poster={pic.shown} surface={p.surface} />}
+      {mounted && clipUrl && <LiveVideo key={clipUrl} sourceId={owner} src={clipUrl} poster={pic.shown} surface={p.surface} />}
       {p.children}
     </div>
   );

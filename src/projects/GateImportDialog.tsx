@@ -36,9 +36,14 @@ async function pickFolder(title: string): Promise<string | null> {
   }
 }
 
+const stripQuotes = (raw: string): string => {
+  const t = raw.trim();
+  return t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'")) ? t.slice(1, -1).trim() : t;
+};
+
 async function readIndexEntries(folder: string): Promise<IndexEntry[]> {
   const fs = await import("@tauri-apps/plugin-fs");
-  const base = folder.replace(/\\/g, "/").replace(/\/+$/, "");
+  const base = stripQuotes(folder).replace(/\\/g, "/").replace(/\/+$/, "");
   const indexPath = /\/rollout_index\.json$/i.test(base) ? base : `${base}/rollout_index.json`;
   if (await fs.exists(indexPath)) {
     const parsed = JSON.parse(await fs.readTextFile(indexPath)) as { kits?: IndexEntry[] };
@@ -108,11 +113,12 @@ function GateImportBody({ close }: { close: () => void }) {
   };
 
   const submit = async () => {
-    if (!path.trim()) return setFault("Type or choose a folder path.");
+    const clean = stripQuotes(path);
+    if (!clean) return setFault("Type or choose a folder path.");
     setBusy(true);
     setFault("");
     if (mode === "single") {
-      const r = await run("plan.importKitProject", { path: path.trim(), buildCanvases, open: true });
+      const r = await run("plan.importKitProject", { path: clean, buildCanvases, open: true });
       setBusy(false);
       if (!r.ok) return setFault(r.error.detail ? `${r.error.message} ${r.error.detail}` : r.error.message);
       close();
@@ -123,7 +129,7 @@ function GateImportBody({ close }: { close: () => void }) {
       return setFault("Select at least one kit to import.");
     }
     const r = await run("plan.importKitsBatch", {
-      path: path.trim(),
+      path: clean,
       ...(entries ? { slugs: selected } : { includePractice: showPractice }),
       buildCanvases,
       ifExists: skipExisting ? "skip" : "createNew",

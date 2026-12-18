@@ -299,10 +299,16 @@ describe("FlowPilot rollout-kit/1 mapper & readers", () => {
       "C:/Kits/legacy/project.json": JSON.stringify({ slug: "legacy" }),
       "C:/Kits/legacy/media.json": JSON.stringify([]),
       "C:/Kits/bad/rollout_kit.json": "{not-json",
+      "C:/Kits/unexported/kit.py": "# kit",
+      "C:/Kits/rollout_index.json": "{}",
     });
     const byDir = await readAnyKit("C:/Kits/demo-ad", fs);
     expect(byDir.format).toBe("rollout-kit/1");
     expect(byDir.path).toBe("C:/Kits/demo-ad");
+
+    const quoted = await readAnyKit('  "C:\\Kits\\demo-ad\\"  ', fs);
+    expect(quoted.format).toBe("rollout-kit/1");
+    expect(quoted.path).toBe("C:/Kits/demo-ad");
 
     const byFile = await readAnyKit("C:/Kits/demo-ad/rollout_kit.json", fs);
     expect(byFile.format).toBe("rollout-kit/1");
@@ -312,7 +318,9 @@ describe("FlowPilot rollout-kit/1 mapper & readers", () => {
     expect(legacy.format).toBe("project/1");
 
     await expect(readAnyKit("C:/Kits/bad", fs)).rejects.toMatchObject({ code: "BAD_PARAMS" });
-    await expect(readAnyKit("C:/Kits/nope", fs)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(readAnyKit("C:/Kits/unexported", fs)).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringMatching(/not been exported/i) });
+    await expect(readAnyKit("C:/Kits", fs)).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringMatching(/rollout_index\.json/i) });
+    await expect(readAnyKit("C:/Kits/nope", fs)).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringMatching(/rollout_kit\.json/i) });
   });
 
   it("readKitIndex reads rollout_index.json and falls back to scanning subdirectories", async () => {

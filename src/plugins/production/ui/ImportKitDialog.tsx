@@ -92,6 +92,11 @@ function BatchSummary({ b }: { b: BatchResult }) {
   );
 }
 
+const stripQuotes = (raw: string): string => {
+  const t = raw.trim();
+  return t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'")) ? t.slice(1, -1).trim() : t;
+};
+
 function ImportForm({ close, initial }: { close: () => void; initial?: OpenImportKitOptions }) {
   const [mode, setMode] = useState<"single" | "batch">(initial?.mode ?? "single");
   const [path, setPath] = useState("");
@@ -135,11 +140,12 @@ function ImportForm({ close, initial }: { close: () => void; initial?: OpenImpor
   };
 
   const doImportSingle = async () => {
-    if (!path.trim()) return setFault("Type or choose the kit's folder.");
+    const clean = stripQuotes(path);
+    if (!clean) return setFault("Type or choose the kit's folder.");
     setBusy(true);
     setFault("");
     const cmd = asNewProject ? "plan.importKitProject" : "plan.importKit";
-    const r = await run(cmd, asNewProject ? { path: path.trim(), buildCanvases, open: true } : { path: path.trim(), buildCanvases });
+    const r = await run(cmd, asNewProject ? { path: clean, buildCanvases, open: true } : { path: clean, buildCanvases });
     setBusy(false);
     if (!r.ok) return setFault(r.error.detail ? `${r.error.message} ${r.error.detail}` : r.error.message);
     if (asNewProject) {
@@ -154,12 +160,13 @@ function ImportForm({ close, initial }: { close: () => void; initial?: OpenImpor
   };
 
   const doImportBatch = async () => {
-    if (!path.trim()) return setFault("Type or choose the kits folder.");
+    const clean = stripQuotes(path);
+    if (!clean) return setFault("Type or choose the kits folder.");
     if (entries && selectedSlugs.length === 0) return setFault("Select at least one kit to import.");
     setBusy(true);
     setFault("");
     const r = await run("plan.importKitsBatch", {
-      path: path.trim(),
+      path: clean,
       ...(entries ? { slugs: selectedSlugs } : { includePractice: showPractice }),
       buildCanvases,
       ifExists: skipExisting ? "skip" : "createNew",

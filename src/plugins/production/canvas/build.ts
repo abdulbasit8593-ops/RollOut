@@ -149,7 +149,7 @@ function refKind(ref: Reference): "image" | "video" | "audio" {
  * app's probe reads it, stores its poster and writes its size. Its NAME carries the file's own name — the
  * probe reads the media kind from the name's extension.
  */
-function mediaCard(label: string, kind: "image" | "video" | "audio", media: { path: string; blobKey?: string }, facts: Data): Data {
+export function mediaCard(label: string, kind: "image" | "video" | "audio", media: { path: string; blobKey?: string }, facts: Data): Data {
   const name = media.path ? `${label} · ${baseName(media.path)}` : label;
   const probe = !media.blobKey && media.path !== "" && kind !== "audio" && typeof facts.posterKey !== "string";
   return { kind, name, planName: name, path: media.path, ...(media.blobKey ? { blobKey: media.blobKey } : {}), ...facts, ...(probe ? { needsProbe: true } : {}) };

@@ -365,6 +365,12 @@ const Card = React.memo(function Card({ item, longEdge, priority }: { item: Libr
     if (item.posterKey) useLibrary.getState().posterMissing(item.id);
   }, [item.id, item.posterKey]);
   const owner = `library.card:${item.id}:${useId()}`; // the Library tab and the canvas dock's embed may show the same item
+  useEffect(
+    () => () => {
+      if (useLibrary.getState().hoveredId === item.id) useLibrary.getState().setHovered(null);
+    },
+    [item.id],
+  );
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -389,7 +395,9 @@ const Card = React.memo(function Card({ item, longEdge, priority }: { item: Libr
     <div
       className={`lib-card ${selected ? "on" : ""} ${item.missing ? "missing" : ""}`}
       onClick={() => {
-        useLibrary.getState().select(item.id);
+        const st = useLibrary.getState();
+        st.select(item.id);
+        if (!embed && st.editingId && st.editingId !== item.id && !item.missing) st.openEditor(item.id);
         embed?.onPick?.(item);
       }}
       onDoubleClick={() => {
@@ -398,7 +406,9 @@ const Card = React.memo(function Card({ item, longEdge, priority }: { item: Libr
         else useLibrary.getState().openEditor(item.id);
       }}
       onContextMenu={onContextMenu}
-      onMouseEnter={() => !item.missing && useLibrary.getState().setHovered(item.id)}
+      onMouseEnter={() => {
+        if (!item.missing && useLibrary.getState().hoveredId !== item.id) useLibrary.getState().setHovered(item.id);
+      }}
       onMouseLeave={() => {
         if (useLibrary.getState().hoveredId === item.id) useLibrary.getState().setHovered(null);
       }}

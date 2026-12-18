@@ -35,7 +35,7 @@
  * the document is hidden and resumes when it shows again.
  */
 import { registerPreviewVideo } from "./previewVideos";
-import { useCallback, useEffect, useRef, type CSSProperties, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
 import { useMediaUrl } from "./useMediaUrl";
 import { usePicture } from "./card/usePicture";
@@ -52,6 +52,7 @@ import { useGradeOverlay } from "./grade/useGradeOverlay";
 import { crossOriginFor } from "./grade/renderer";
 import { canvasStore } from "../state/canvasStore";
 import { queueNodePatch } from "../state/patchQueue";
+import { term } from "../plugins/terminal/store";
 import { AudioView } from "./AudioView";
 
 export interface MediaViewProps {
@@ -78,6 +79,19 @@ export interface MediaViewProps {
 }
 
 const EPS = 0.02;
+
+function describeMediaError(err: MediaError | null): string {
+  const code = err?.code ?? 0;
+  const base =
+    code === 2
+      ? "network error loading video"
+      : code === 3
+        ? "video decode failed (unsupported or corrupt stream)"
+        : code === 4
+          ? "video format unsupported or file unreadable"
+          : "video could not play";
+  return err?.message ? `${base} — ${err.message}` : `${base} (code ${code})`;
+}
 
 /** the clocks a preview box may drive: only the Inspector's (the hover clock is the cards', the transport the Studio's) */
 export type MediaClockName = "inspector";
@@ -109,6 +123,13 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
   const innerRef = useRef<HTMLVideoElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const userPausedRef = useRef(false);
+  const [noCorsUrl, setNoCorsUrl] = useState<string | null>(null);
+  const [mediaErr, setMediaErr] = useState<{ url: string; message: string } | null>(null);
+  const noCors = !!url && noCorsUrl === url && !graded;
+  const errorMessage = url && mediaErr?.url === url ? mediaErr.message : null;
+  const wantAutoPlay = p.autoPlay ?? true;
+  const muted = p.muted ?? true;
   const setRef = useCallback(
     (el: HTMLVideoElement | null) => {
       innerRef.current = el;
@@ -154,7 +175,55 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
       detach();
       driver?.release();
     };
-  }, [showVideo, drives, p.surface, p.node.id, url]);
+  }, [showVideo, drives, p.surface, p.node.id, url, noCors]);
+
+  // keep the DOM muted property in sync and explicitly start playback when autoPlay is enabled (the HTML attribute alone can stay paused on range streams or remounts)
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!showVideo || !el) return;
+    el.muted = muted;
+  }, [showVideo, url, noCors, muted]);
+
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!showVideo || !el) return;
+    userPausedRef.current = false;
+    if (!wantAutoPlay) return;
+    let alive = true;
+    const tryPlay = () => {
+      if (!alive || userPausedRef.current || !el.paused) return;
+      el.muted = muted;
+      try {
+        void Promise.resolve(el.play()).catch((err: unknown) => {
+          if (!alive || (err instanceof DOMException && err.name === "AbortError")) return;
+          term.warn("media", `preview video play blocked on ${p.surface}: ${err instanceof Error ? err.message : String(err)}`);
+        });
+      } catch (err) {
+        term.warn("media", `preview video play failed on ${p.surface}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+    const onPause = () => {
+      if (!el.ended && (typeof document === "undefined" || !document.hidden)) userPausedRef.current = true;
+    };
+    const onPlay = () => {
+      userPausedRef.current = false;
+      setMediaErr((prev) => (prev?.url === url ? null : prev));
+    };
+    el.addEventListener("pause", onPause);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("loadeddata", tryPlay, { once: true });
+    el.addEventListener("canplay", tryPlay, { once: true });
+    if (el.readyState >= 2) tryPlay();
+    return () => {
+      alive = false;
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("loadeddata", tryPlay);
+      el.removeEventListener("canplay", tryPlay);
+    };
+    // muted is synced by the effect above without resetting userPausedRef
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showVideo, url, noCors, wantAutoPlay, p.node.id, p.surface]);
 
   // speed and the window apply at once (a drag moves the thumb, the preview follows)
   useEffect(() => {
@@ -162,18 +231,31 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
     if (!v) return;
     v.playbackRate = speed;
     if (v.currentTime < trim.inSec - EPS || (Number.isFinite(trim.outSec) && v.currentTime > trim.outSec + EPS)) v.currentTime = trim.inSec;
-  }, [speed, trim.inSec, trim.outSec, url]);
+  }, [speed, trim.inSec, trim.outSec, url, noCors]);
 
   const onLoadedMetadata = (e: React.SyntheticEvent<HTMLVideoElement>) => {
     const v = e.currentTarget;
     v.playbackRate = speed;
-    v.currentTime = trim.inSec;
+    if (Math.abs(v.currentTime - trim.inSec) > EPS) v.currentTime = trim.inSec;
     if (!Number.isFinite(v.duration) || v.duration <= 0) return;
     const real = Math.round(v.duration * 1000) / 1000;
     if (p.stampDuration && (d.mediaDurationSec === undefined || Math.abs(d.mediaDurationSec - real) > 0.01)) {
       queueNodePatch({ canvasId: canvasStore.getState().id, nodeId: p.node.id, data: { mediaDurationSec: real } }); // a background patch (C4: one commit per frame) — never a snapshot
     }
     p.onDuration?.(real);
+  };
+
+  const onVideoError = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (!url) return;
+    const v = e.currentTarget;
+    const reason = describeMediaError(v.error);
+    if (!noCors && !graded && crossOriginFor(url)) {
+      term.warn("media", `${p.surface}: retrying without CORS after ${reason}`, url);
+      setNoCorsUrl(url);
+      return;
+    }
+    term.warn("media", `${p.surface}: ${reason}`, url);
+    setMediaErr({ url, message: reason });
   };
 
   const ar = d.width && d.height ? d.width / d.height : kind === "video" ? 9 / 16 : 3 / 4;
@@ -189,17 +271,34 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
     <div className={`${cls}${overlay === "on" ? " graded" : ""}`} style={style} onDoubleClick={p.onDoubleClick}>
       {showVideo ? (
         <video
-          key={url}
+          key={`${url}|${noCors ? "nc" : "co"}`}
           ref={setRef}
-          crossOrigin={crossOriginFor(url)} // FP1-3: WebGL may only read a foreign-origin frame through CORS
+          crossOrigin={noCors ? undefined : crossOriginFor(url)} // FP1-3: WebGL may only read a foreign-origin frame through CORS
           src={url}
           poster={posterUrl ?? undefined}
-          muted={p.muted ?? true}
+          muted={muted}
           playsInline
-          autoPlay={p.autoPlay ?? true}
+          autoPlay={wantAutoPlay}
+          preload="auto"
           controls={nativeControls}
           onLoadedMetadata={onLoadedMetadata}
-          onClick={nativeControls ? undefined : (e) => void (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())}
+          onError={onVideoError}
+          onClick={
+            nativeControls
+              ? undefined
+              : (e) => {
+                  const v = e.currentTarget;
+                  if (v.paused) {
+                    userPausedRef.current = false;
+                    void Promise.resolve(v.play()).catch((err: unknown) => {
+                      term.warn("media", `${p.surface}: play failed — ${err instanceof Error ? err.message : String(err)}`);
+                    });
+                  } else {
+                    userPausedRef.current = true;
+                    v.pause();
+                  }
+                }
+          }
         />
       ) : kind === "video" ? (
         posterUrl ? <img src={posterUrl} alt="" draggable={false} /> : <div className="media-view-blank" />
@@ -211,6 +310,7 @@ function MediaViewInner(p: MediaViewProps & { kind: "image" | "video" | null }) 
       <div className="grade-slot" ref={slotRef} />
       {graded && overlay === "unavailable" && <div className="media-view-notice">Colour preview needs WebGL2 — the grade is kept, the media shows ungraded</div>}
       {graded && overlay === "lost" && <div className="media-view-notice">Colour preview paused — the graphics context was lost; it resumes when the browser restores it</div>}
+      {errorMessage && <div className="media-view-notice">{errorMessage}</div>}
     </div>
   );
 }
